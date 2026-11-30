@@ -35,6 +35,7 @@ function sampleResearch(names: string[]): ResearchResult {
       plan: ["Starter", "Pro", "Team", "Business", "Enterprise"][i % 5]!,
       monthlyPriceUsd: 19 + i * 10,
       otherPricesUsd: [],
+      official: false,
       source: `https://example.com/${name.toLowerCase().replace(/[^a-z0-9]/g, "")}/pricing`,
     })),
   };

@@ -4,7 +4,20 @@ import pptxgenImport from "pptxgenjs";
 import { formatUqor, txUrl, WEI_PER_UQOR, type QoreNetwork } from "@qorax/core";
 import type { Competitor, Deck, ResearchInfo } from "./planner.ts";
 
-const price = (c: Competitor) => (c.monthlyPriceUsd == null ? "not published" : `$${c.monthlyPriceUsd}`);
+const price = (c: Competitor) =>
+  c.monthlyPriceUsd == null ? "not published" : `$${c.monthlyPriceUsd}${c.billing === "annual" ? " (annual)" : c.billing === "monthly" ? " (monthly)" : ""}`;
+
+/** "www.notion.com (official)" for the table; the full URL stays as the link. */
+function sourceLabel(c: Competitor): string {
+  if (!c.source) return "-";
+  let host = c.source;
+  try {
+    host = new URL(c.source).hostname.replace(/^www\./, "");
+  } catch {
+    // keep the raw value
+  }
+  return c.official ? `${host} (official)` : host;
+}
 
 // pptxgenjs ships CommonJS-style typings (class under `.default`) but Node loads its ES
 // build, whose default export is the class itself. Accept both shapes.
@@ -95,7 +108,7 @@ export async function writeDeliverables(dir: string, d: DeliverableInput): Promi
       { text: c.name },
       { text: c.monthlyPriceUsd == null ? "-" : c.plan },
       { text: price(c) },
-      c.source ? { text: c.source, options: { hyperlink: { url: c.source }, color: ACCENT } } : { text: "-" },
+      c.source ? { text: sourceLabel(c), options: { hyperlink: { url: c.source }, color: ACCENT } } : { text: "-" },
     ]);
     slide.addTable([head, ...rows], {
       x: 0.8, y: 1.6, w: 11.7, colW: [2.6, 2.2, 2.0, 4.9], fontFace: FONT, fontSize: 14,
@@ -151,14 +164,14 @@ export async function writeDeliverables(dir: string, d: DeliverableInput): Promi
   if (d.competitors.length) {
     md.push("## Pricing comparison", "", "| Competitor | Plan | Price / month | Source |", "|---|---|---|---|");
     for (const c of d.competitors) {
-      md.push(`| ${c.name} | ${c.monthlyPriceUsd == null ? "-" : c.plan} | ${price(c)} | ${c.source || "-"} |`);
+      md.push(`| ${c.name} | ${c.monthlyPriceUsd == null ? "-" : c.plan} | ${price(c)} | ${c.source ? `[${sourceLabel(c)}](${c.source})` : "-"} |`);
     }
     md.push("");
     if (d.research) md.push(`*${d.research.note}${d.research.retrieved ? ` Retrieved ${d.research.retrieved}.` : ""}*`, "");
     const quoted = d.competitors.filter((c) => c.evidence);
     if (quoted.length) {
       md.push("### Where each price comes from", "");
-      for (const c of quoted) md.push(`- **${c.name}**: "${c.evidence}" (${c.source})`);
+      for (const c of quoted) md.push(`- **${c.name}** (${c.official ? "official pricing page" : "third-party source"}): "${c.evidence}" (${c.source})`);
       md.push("");
     }
   }

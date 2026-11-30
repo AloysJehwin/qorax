@@ -23,7 +23,11 @@ export interface Competitor {
   /** Lowest paid monthly price found, or null when none is published. */
   monthlyPriceUsd: number | null;
   otherPricesUsd?: number[];
+  /** How the price is billed, when the source says. */
+  billing?: "annual" | "monthly";
   source: string;
+  /** True when the source is the company's own website. */
+  official?: boolean;
   /** The sentence the price came from. */
   evidence?: string;
 }
@@ -139,8 +143,16 @@ function researchIn(result: unknown): ResearchInfo | undefined {
   return { provider: r.provider, retrieved: String(r.retrieved ?? ""), note: r.note };
 }
 
-const priceText = (c: Competitor) =>
-  c.monthlyPriceUsd == null ? `${c.name}: no public monthly price found` : `${c.name}: ${c.plan} from $${c.monthlyPriceUsd}/month`;
+const billingText = (c: Competitor) => (c.billing === "annual" ? " billed annually" : c.billing === "monthly" ? " billed monthly" : "");
+
+const priceText = (c: Competitor) => {
+  if (c.monthlyPriceUsd == null) return `${c.name}: no public monthly price found`;
+  const plan = c.plan === "Lowest paid plan" ? "" : `${c.plan} `;
+  return `${c.name}: ${plan}from $${c.monthlyPriceUsd}/month${billingText(c)}`;
+};
+
+/** "ClickUp at $7/month billed annually", "Notion Plus at $10/month". */
+const tier = (c: Competitor) => `${c.name}${c.plan === "Lowest paid plan" ? "" : ` ${c.plan}`} at $${c.monthlyPriceUsd}/month${billingText(c)}`;
 
 /** "...competitors Acme, Globex and Initech." -> ["Acme", "Globex", "Initech"] */
 export function competitorsFromGoal(goal: string): string[] | undefined {
@@ -257,7 +269,8 @@ export async function runScripted(goal: string, gateway: ToolGateway, opts: RunO
 
   let recommendation = "No competitor publishes a monthly price, so there is no market rate to anchor on: compare features or ask their sales teams instead.";
   if (market) {
-    recommendation = `Launch at about $${market.mid.monthlyPriceUsd} per month, level with ${market.mid.name}'s ${market.mid.plan} plan: above the $${market.low.monthlyPriceUsd} entry price and below the $${market.high.monthlyPriceUsd} top of the market.`;
+    const midPlan = market.mid.plan === "Lowest paid plan" ? market.mid.name : `${market.mid.name}'s ${market.mid.plan} plan`;
+    recommendation = `Launch at about $${market.mid.monthlyPriceUsd} per month, level with ${midPlan}: above the $${market.low.monthlyPriceUsd} entry price and below the $${market.high.monthlyPriceUsd} top of the market.`;
   } else if (low) {
     recommendation = `Only ${low.name} publishes a monthly price ($${low.monthlyPriceUsd}), so treat it as a reference point rather than a market rate.`;
   }
@@ -271,9 +284,9 @@ export async function runScripted(goal: string, gateway: ToolGateway, opts: RunO
         ? [{
             title: "Where the market sits",
             bullets: [
-              `Entry: ${market.low.name} ${market.low.plan} at $${market.low.monthlyPriceUsd}/month`,
-              `Middle: ${market.mid.name} ${market.mid.plan} at $${market.mid.monthlyPriceUsd}/month`,
-              `Top: ${market.high.name} ${market.high.plan} at $${market.high.monthlyPriceUsd}/month`,
+              `Entry: ${tier(market.low)}`,
+              `Middle: ${tier(market.mid)}`,
+              `Top: ${tier(market.high)}`,
               `Spread: $${market.high.monthlyPriceUsd - market.low.monthlyPriceUsd} between the cheapest and the most expensive paid plan`,
               ...(unpriced.length ? [`No public monthly price: ${unpriced.join(", ")}`] : []),
             ],
