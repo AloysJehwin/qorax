@@ -7,7 +7,7 @@ import { PROOFS } from "./recorded.ts";
 type Tab = "new" | "mission" | "wallet" | "proof";
 
 const EXAMPLE_GOAL =
-  "Research the pricing of my competitors Acme, Globex and Initech, and prepare a short presentation recommending how to price our product.";
+  "Research the pricing of my competitors Notion, Asana and ClickUp, and prepare a short presentation recommending how to price our product.";
 
 export function Console({ initial }: { initial: Status }) {
   const [status, setStatus] = useState<Status>(initial);
@@ -124,7 +124,7 @@ function NewTask({ status, busy, onStarted }: { status: Status; busy: boolean; o
         </label>
         <label className="field">
           <span>Competitors (optional, comma separated)</span>
-          <input value={competitors} onChange={(e) => setCompetitors(e.target.value)} placeholder="Acme, Globex, Initech" />
+          <input value={competitors} onChange={(e) => setCompetitors(e.target.value)} placeholder="Notion, Asana, ClickUp" />
         </label>
 
         <fieldset className="field">

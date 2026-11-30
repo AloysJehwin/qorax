@@ -113,6 +113,28 @@ describe("planner (Claude through the gateway)", () => {
     assert.ok(events.includes("fallback"));
   });
 
+  it("never invents a price for a competitor that publishes none", async () => {
+    const live = {
+      provider: "tavily",
+      retrieved: "2026-11-30",
+      note: "Live web search (Tavily) made by the Qorax gateway.",
+      competitors: [
+        { name: "Notion", plan: "Plus", monthlyPriceUsd: 10, source: "https://www.notion.com/pricing", evidence: "Plus is $10 per seat per month." },
+        { name: "Quiet Co", plan: "No public monthly price found", monthlyPriceUsd: null, source: "https://quiet.example" },
+      ],
+    };
+    const gw = new FakeGateway([], {
+      "research.competitors": { ok: true, capability: "research.competitors", result: live, receipt: receipt("research.competitors") },
+      "docs.outline": { ok: true, capability: "docs.outline", result: { slides: [] }, receipt: receipt("docs.outline") },
+    });
+    const r = await runPlanner("Research my competitors Notion and Quiet Co", gw);
+    assert.deepEqual(r.deck.slides[0]!.bullets, ["Notion: Plus from $10/month", "Quiet Co: no public monthly price found"]);
+    assert.match(r.deck.recommendation, /Only Notion publishes a monthly price \(\$10\)/);
+    assert.ok(!r.deck.slides.some((s) => s.title === "Where the market sits"), "one price is not a market");
+    assert.equal(r.research?.provider, "tavily");
+    assert.ok(r.deck.slides.some((s) => s.title === "How this was researched"));
+  });
+
   it("does not hide other refusals behind the fallback", async () => {
     const gw = new FakeGateway([]);
     gw.invoke = (async () => ({ ok: false, status: 403, reason: "grant expired" })) as typeof gw.invoke;

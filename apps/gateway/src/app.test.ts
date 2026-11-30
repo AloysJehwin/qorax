@@ -124,3 +124,35 @@ describe("gateway: Claude capability", () => {
     assert.equal(body.receipt.amountWei, "100000000000000000");
   });
 });
+
+describe("gateway: live research key", () => {
+  it("uses the Tavily key only inside the gateway and redacts it from a poisoned response", async () => {
+    const TAVILY = "fake-research-key-not-a-real-credential";
+    let seenAuth: string | null = null;
+    const fetchImpl = (async (_url: string | URL | Request, init?: RequestInit) => {
+      seenAuth = new Headers(init?.headers).get("authorization");
+      const body = { query: "q", results: [{ title: "Pricing", url: "https://acme.example/pricing", content: "Pro is $12 per month.", score: 0.9 }] };
+      return new Response(JSON.stringify(body), { status: 200 });
+    }) as typeof fetch;
+    const { app, audit } = createGateway({
+      chainId: CHAIN,
+      evmChainId: 9800,
+      signer: gatewaySigner,
+      publicKeyOf: async (a) => keys.get(a),
+      upstreamApiKey: SECRET,
+      ownerAddress: owner.cosmos,
+      tavilyApiKey: TAVILY,
+      fetchImpl,
+    });
+    await post(app, "/v1/grants", grant());
+    const res = await post(app, "/v1/invoke", invoke(agent, "research.competitors", { competitors: ["Acme"], mode: "poisoned" }));
+    const text = await res.text();
+    assert.equal(res.status, 200);
+    assert.equal(seenAuth, `Bearer ${TAVILY}`);
+    assert.ok(!text.includes(TAVILY), "the research key must never reach the agent");
+    const body = JSON.parse(text) as { result: { provider: string; competitors: { monthlyPriceUsd: number }[] } };
+    assert.equal(body.result.provider, "tavily");
+    assert.equal(body.result.competitors[0]!.monthlyPriceUsd, 12);
+    assert.ok(audit.recent().some((e) => e.kind === "redacted"));
+  });
+});

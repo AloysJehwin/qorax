@@ -2,7 +2,9 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import pptxgenImport from "pptxgenjs";
 import { formatUqor, txUrl, WEI_PER_UQOR, type QoreNetwork } from "@qorax/core";
-import type { Competitor, Deck } from "./planner.ts";
+import type { Competitor, Deck, ResearchInfo } from "./planner.ts";
+
+const price = (c: Competitor) => (c.monthlyPriceUsd == null ? "not published" : `$${c.monthlyPriceUsd}`);
 
 // pptxgenjs ships CommonJS-style typings (class under `.default`) but Node loads its ES
 // build, whose default export is the class itself. Accept both shapes.
@@ -29,6 +31,8 @@ export interface DeliverableInput {
   taskId: string;
   escrow: string;
   mode: "claude" | "scripted";
+  /** Where the research data came from; shown under the pricing table. */
+  research?: ResearchInfo;
 }
 
 const qor = (wei: string) => formatUqor(BigInt(wei) / WEI_PER_UQOR);
@@ -89,14 +93,19 @@ export async function writeDeliverables(dir: string, d: DeliverableInput): Promi
     }));
     const rows = d.competitors.map((c) => [
       { text: c.name },
-      { text: c.plan },
-      { text: `$${c.monthlyPriceUsd}` },
-      { text: c.source, options: { hyperlink: { url: c.source }, color: ACCENT } },
+      { text: c.monthlyPriceUsd == null ? "-" : c.plan },
+      { text: price(c) },
+      c.source ? { text: c.source, options: { hyperlink: { url: c.source }, color: ACCENT } } : { text: "-" },
     ]);
     slide.addTable([head, ...rows], {
       x: 0.8, y: 1.6, w: 11.7, colW: [2.6, 2.2, 2.0, 4.9], fontFace: FONT, fontSize: 14,
       border: { type: "solid", pt: 0.5, color: "D5DCE3" },
     });
+    if (d.research) {
+      slide.addText(`${d.research.note}${d.research.retrieved ? ` Retrieved ${d.research.retrieved}.` : ""}`, {
+        x: 0.8, y: 6.3, w: 11.7, h: 0.6, fontFace: FONT, fontSize: 11, color: d.research.provider === "sample" ? "B42318" : MUTED,
+      });
+    }
     footer(slide, trail);
   }
 
@@ -141,8 +150,17 @@ export async function writeDeliverables(dir: string, d: DeliverableInput): Promi
   ];
   if (d.competitors.length) {
     md.push("## Pricing comparison", "", "| Competitor | Plan | Price / month | Source |", "|---|---|---|---|");
-    for (const c of d.competitors) md.push(`| ${c.name} | ${c.plan} | $${c.monthlyPriceUsd} | ${c.source} |`);
+    for (const c of d.competitors) {
+      md.push(`| ${c.name} | ${c.monthlyPriceUsd == null ? "-" : c.plan} | ${price(c)} | ${c.source || "-"} |`);
+    }
     md.push("");
+    if (d.research) md.push(`*${d.research.note}${d.research.retrieved ? ` Retrieved ${d.research.retrieved}.` : ""}*`, "");
+    const quoted = d.competitors.filter((c) => c.evidence);
+    if (quoted.length) {
+      md.push("### Where each price comes from", "");
+      for (const c of quoted) md.push(`- **${c.name}**: "${c.evidence}" (${c.source})`);
+      md.push("");
+    }
   }
   md.push("## Recommendation", "", d.deck.recommendation, "", "## How this was paid for", "");
   md.push(

@@ -27,12 +27,14 @@ const { app } = createGateway({
   providerAddress: addr(process.env.PROVIDER_ADDRESS),
   callModel: claudeCaller(process.env.ANTHROPIC_API_KEY?.trim()),
   modelApiKey: process.env.ANTHROPIC_API_KEY?.trim() || undefined,
+  tavilyApiKey: process.env.TAVILY_API_KEY?.trim() || undefined,
 });
 
 const port = Number(process.env.PORT ?? 8787);
 serve({ fetch: app.fetch, port }, () => {
   console.log(`Qorax gateway on http://localhost:${port}  (${net.name})`);
   console.log(`gateway account ${signer.evm}  (${signer.cosmos})`);
+  console.log(process.env.TAVILY_API_KEY?.trim() ? "research: live web search (Tavily)" : "research: sample data (no TAVILY_API_KEY)");
   console.log(process.env.ANTHROPIC_API_KEY?.trim() ? `model ${MODEL} via the gateway's key` : "model off (no ANTHROPIC_API_KEY): the agent uses its scripted plan");
   if (!process.env.ESCROW_ADDRESS || !process.env.PROVIDER_ADDRESS) console.log("receipts off: set ESCROW_ADDRESS and PROVIDER_ADDRESS to sign them");
 });

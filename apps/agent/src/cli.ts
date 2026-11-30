@@ -51,7 +51,7 @@ const gatewayUrl = () => env("GATEWAY_URL") ?? "http://localhost:8787";
 const userPath = (p: string) => resolve(process.env.INIT_CWD ?? process.cwd(), p);
 
 const DEFAULT_GOAL =
-  "Research the pricing of my competitors Acme, Globex and Initech, and prepare a short presentation recommending how to price our product.";
+  "Research the pricing of my competitors Notion, Asana and ClickUp, and prepare a short presentation recommending how to price our product.";
 
 const commands: Record<string, (args: string[]) => Promise<void>> = {
   async run(args) {
@@ -99,7 +99,7 @@ const commands: Record<string, (args: string[]) => Promise<void>> = {
     }
 
     const out = resolve(appDir, "out", taskId.slice(0, 18));
-    const files = await writeDeliverables(out, { goal, deck: result.deck, competitors: result.competitors, calls, net, taskId, escrow, mode: result.mode });
+    const files = await writeDeliverables(out, { goal, deck: result.deck, competitors: result.competitors, calls, net, taskId, escrow, mode: result.mode, research: result.research });
     emit(
       { type: "done", mode: result.mode, modelTurns: result.modelTurns, deckTitle: result.deck.title, slides: result.deck.slides.length, dir: out },
       `\ndeliverables (${result.mode === "claude" ? `planned by Claude in ${result.modelTurns} turns` : "scripted plan"}):\n  ${files.pptxPath}\n  ${files.reportPath}`,

@@ -115,7 +115,7 @@ The CLI equivalents and the full flow are in [docs/architecture.md](docs/archite
 | Agent run: plan, tool calls, settlement, deck (`pnpm agent run`) | **On testnet** with the scripted plan: 2 receipts settled per run (~258k gas each), `.pptx` and report written |
 | Claude planner (Opus 5.5 through the gateway's `model.claude` capability) | Implemented and unit-tested; not yet run live (needs `ANTHROPIC_API_KEY` in `apps/gateway/.env`) |
 | Agent payments under those limits (`pnpm agent pay`) | Written; not yet run on testnet |
-| Real upstream API (the research tool returns sample data) | Not built yet |
+| Live competitor research (Tavily web search, key held only by the gateway) | Implemented: monthly prices extracted with the source sentence and URL, official sites preferred, unpublished prices reported as such. 5 tests; live endpoint checked. Set `TAVILY_API_KEY` in `apps/gateway/.env` (free tier, no card); without it the tool returns sample data labelled as such |
 | Signing in the browser with QoreX instead of the local dev wallet | Not built yet |
 
 ## Credits

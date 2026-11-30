@@ -15,9 +15,9 @@ export const CAPABILITIES: CapabilityManifest[] = [
     id: "research.competitors",
     version: "1.0.0",
     title: "Competitor pricing research",
-    description: "Public pricing and positioning for named competitors (metered, paid per call).",
+    description: "Live web search for named competitors' public pricing, with sources (Tavily, metered, paid per call).",
     priceUqor: "500000",
-    destinations: ["research-provider"],
+    destinations: ["api.tavily.com"],
   },
   {
     id: "docs.outline",

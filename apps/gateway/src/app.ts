@@ -15,7 +15,7 @@ import {
 } from "@qorax/core";
 import { AuditLog } from "./audit.ts";
 import { CAPABILITIES, capabilityById } from "./capabilities.ts";
-import { ProviderAuthError, callProvider } from "./provider.ts";
+import { ProviderAuthError, ProviderLimitError, callProvider } from "./provider.ts";
 import type { CallModel, ModelRequest } from "./model.ts";
 import { ModelUnavailableError } from "./model.ts";
 import { sanitize, sanitizeModelMessage } from "./sanitize.ts";
@@ -58,6 +58,10 @@ export interface GatewayDeps {
   callModel?: CallModel;
   /** Redacted from every response, like the upstream key. */
   modelApiKey?: string;
+  /** Live web research for research.competitors; sample data when absent. */
+  tavilyApiKey?: string;
+  /** Injected in tests. */
+  fetchImpl?: typeof fetch;
   now?: () => number;
   audit?: AuditLog;
 }
@@ -150,16 +154,22 @@ export function createGateway(deps: GatewayDeps) {
     try {
       raw = isModel
         ? await deps.callModel!(env.body.input as unknown as ModelRequest)
-        : await callProvider({ capability: cap.id, input: env.body.input ?? {} }, deps.upstreamApiKey, deps.upstreamApiKey);
+        : await callProvider(
+            { capability: cap.id, input: env.body.input ?? {} },
+            { upstreamApiKey: deps.upstreamApiKey, tavilyApiKey: deps.tavilyApiKey, fetchImpl: deps.fetchImpl },
+          );
     } catch (e) {
       if (e instanceof ModelUnavailableError) return deny(503, e.message);
-      const reason = e instanceof ProviderAuthError ? "upstream authentication failed" : isModel ? (e as Error).message : "upstream error";
+      const reason =
+        e instanceof ProviderAuthError || e instanceof ProviderLimitError || isModel
+          ? (e as Error).message
+          : `upstream error: ${(e as Error).message}`;
       audit.record({ kind: "error", taskId: env.taskId, actor: env.from, message: reason });
       return c.json({ ok: false, reason }, 502);
     }
     grant.calls++;
 
-    const secrets = [deps.upstreamApiKey, ...(deps.modelApiKey ? [deps.modelApiKey] : [])];
+    const secrets = [deps.upstreamApiKey, ...(deps.modelApiKey ? [deps.modelApiKey] : []), ...(deps.tavilyApiKey ? [deps.tavilyApiKey] : [])];
     const { value: result, redactions } = isModel
       ? sanitizeModelMessage(raw as { content?: unknown }, secrets)
       : sanitize(raw, secrets);
