@@ -1,0 +1,38 @@
+{
+  "name": "qorax",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Agents own permissions, not secrets: post-quantum bounded AI agents on QoreChain.",
+  "license": "Apache-2.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "derive-key": "tsx scripts/derive-key.ts",
+    "wallet": "tsx scripts/wallet.ts",
+    "keys:agent": "tsx scripts/new-keys.ts agent",
+    "keys:gateway": "tsx scripts/new-keys.ts gateway",
+    "contracts:build": "pnpm --filter @qorax/contracts build",
+    "contracts:test": "pnpm --filter @qorax/contracts test",
+    "gateway": "pnpm --filter @qorax/gateway dev",
+    "agent": "pnpm --filter @qorax/agent start",
+    "web": "pnpm --filter @qorax/web dev",
+    "typecheck": "pnpm -r typecheck && tsc --noEmit -p tsconfig.json",
+    "test": "pnpm -r test",
+    "task": "tsx scripts/task.ts",
+    "gateway:register": "pnpm --filter @qorax/gateway register",
+    "deploy:escrow": "pnpm contracts:build && tsx scripts/deploy-escrow.ts",
+    "balances": "tsx scripts/balances.ts"
+  },
+  "dependencies": {
+    "@qorax/core": "workspace:*",
+    "@qorechain/sdk": "0.14.0",
+    "viem": "^2.58.8"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.4",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.3"
+  }
+}

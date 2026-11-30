@@ -1,0 +1,25 @@
+{
+  "name": "@qorax/gateway",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Credential gateway: agents call paid tools through it and never see the upstream API keys.",
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "start": "tsx src/server.ts",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "node --import tsx --test src/*.test.ts",
+    "register": "tsx src/register.ts"
+  },
+  "dependencies": {
+    "@hono/node-server": "^2.1.11",
+    "@qorax/core": "workspace:*",
+    "hono": "^4.13.23",
+    "viem": "^2.58.8"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.4",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.3"
+  }
+}

@@ -1,0 +1,32 @@
+/** Tools the gateway brokers. Agents see these manifests; they never see provider credentials. */
+export interface CapabilityManifest {
+  id: string;
+  version: string;
+  title: string;
+  description: string;
+  /** Price per call in uqor (1 QOR = 1,000,000 uqor). */
+  priceUqor: string;
+  /** Where the gateway sends the request on the agent's behalf. */
+  destinations: string[];
+}
+
+export const CAPABILITIES: CapabilityManifest[] = [
+  {
+    id: "research.competitors",
+    version: "1.0.0",
+    title: "Competitor pricing research",
+    description: "Public pricing and positioning for named competitors (metered, paid per call).",
+    priceUqor: "500000",
+    destinations: ["research-provider"],
+  },
+  {
+    id: "docs.outline",
+    version: "1.0.0",
+    title: "Presentation outline",
+    description: "Turns structured findings into a slide outline.",
+    priceUqor: "250000",
+    destinations: ["docs-provider"],
+  },
+];
+
+export const capabilityById = (id: string): CapabilityManifest | undefined => CAPABILITIES.find((c) => c.id === id);

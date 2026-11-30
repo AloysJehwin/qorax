@@ -1,0 +1,41 @@
+:root {
+  --bg: #0b0f14;
+  --panel: #121821;
+  --line: #1f2a37;
+  --text: #e6edf3;
+  --muted: #8b98a5;
+  --ok: #3fb950;
+  --warn: #d29922;
+  --bad: #f85149;
+  --info: #58a6ff;
+  color-scheme: dark;
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); }
+.shell { max-width: 1200px; margin: 0 auto; padding: 24px 16px 48px; }
+header { display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap; margin-bottom: 24px; }
+h1 { margin: 0; font-size: 28px; letter-spacing: -0.02em; }
+.tag { margin: 0; color: var(--muted); }
+.status { margin-left: auto; font-size: 13px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); }
+.status.on { color: var(--ok); }
+.status.off { color: var(--bad); }
+main { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 16px; }
+@media (max-width: 860px) { main { grid-template-columns: 1fr; } }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 20px; }
+h2 { margin: 0 0 4px; font-size: 18px; }
+h3 { margin: 20px 0 8px; font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+.muted { color: var(--muted); font-size: 14px; }
+ul, ol { list-style: none; margin: 0; padding: 0; }
+.permissions li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+.enforcer { color: var(--info); font-size: 12px; text-align: right; white-space: nowrap; }
+.denied li { color: var(--bad); }
+.row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.activity ol { margin-top: 12px; max-height: 70vh; overflow-y: auto; }
+.ev { display: grid; grid-template-columns: 80px 80px 1fr; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+.ev time { color: var(--muted); font-variant-numeric: tabular-nums; }
+.kind { font-size: 12px; font-weight: 600; text-transform: uppercase; }
+.ev.grant .kind, .ev.invoke .kind { color: var(--ok); }
+.ev.receipt .kind { color: var(--info); }
+.ev.redacted .kind { color: var(--warn); }
+.ev.blocked .kind, .ev.error .kind { color: var(--bad); }

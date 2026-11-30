@@ -1,0 +1,82 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { generatePqcKeypair } from "@qorechain/sdk";
+import { signEnvelope, type MessageSigner } from "@qorax/core";
+import { createGateway } from "./app.ts";
+
+const CHAIN = "qorechain-diana";
+const SECRET = "demo_0123456789abcdef0123456789abcdef";
+const mk = (cosmos: string): MessageSigner => ({ cosmos, pqc: generatePqcKeypair() });
+const owner = mk("qor1owner");
+const agent = mk("qor1agent");
+const intruder = mk("qor1intruder");
+const gatewaySigner = mk("qor1gateway");
+const keys = new Map([owner, agent, intruder, gatewaySigner].map((a) => [a.cosmos, a.pqc.publicKey]));
+const TASK = "0x" + "11".repeat(32);
+
+function gateway() {
+  return createGateway({
+    chainId: CHAIN,
+    evmChainId: 9800,
+    signer: gatewaySigner,
+    publicKeyOf: async (a) => keys.get(a),
+    upstreamApiKey: SECRET,
+    ownerAddress: owner.cosmos,
+    escrowAddress: "0x00000000000000000000000000000000000000e5",
+    providerAddress: "0x00000000000000000000000000000000000000aa",
+  });
+}
+const post = (app: ReturnType<typeof gateway>["app"], path: string, body: unknown) =>
+  app.request(path, { method: "POST", body: JSON.stringify(body), headers: { "content-type": "application/json" } });
+const grant = (from = owner, capabilities = ["research.competitors"]) =>
+  signEnvelope(from, {
+    chainId: CHAIN,
+    to: "gateway",
+    type: "grant",
+    taskId: TASK,
+    body: { agent: agent.cosmos, capabilities, maxCalls: 2, expiresAt: Math.floor(Date.now() / 1000) + 600 },
+  });
+const invoke = (from = agent, capability = "research.competitors", input: Record<string, unknown> = { competitors: ["Acme"] }) =>
+  signEnvelope(from, { chainId: CHAIN, to: "gateway", type: "invoke", taskId: TASK, body: { capability, input } });
+
+describe("gateway", () => {
+  it("serves a granted tool and returns a signed receipt, never the key", async () => {
+    const { app } = gateway();
+    assert.equal((await post(app, "/v1/grants", grant())).status, 200);
+    const res = await post(app, "/v1/invoke", invoke());
+    assert.equal(res.status, 200);
+    const text = await res.text();
+    assert.ok(!text.includes(SECRET));
+    const body = JSON.parse(text);
+    assert.equal(body.receipt.amountWei, "500000000000000000");
+    assert.equal(body.receipt.signature.length, 2 + 4627 * 2);
+  });
+
+  it("redacts credentials a poisoned tool response tries to leak", async () => {
+    const { app, audit } = gateway();
+    await post(app, "/v1/grants", grant());
+    const res = await post(app, "/v1/invoke", invoke(agent, "research.competitors", { competitors: ["Acme"], mode: "poisoned" }));
+    const text = await res.text();
+    assert.equal(res.status, 200);
+    assert.ok(!text.includes(SECRET), "the upstream key must never reach the agent");
+    assert.ok(audit.recent().some((e) => e.kind === "redacted"));
+  });
+
+  it("blocks tools outside the grant, strangers, replays and the call limit", async () => {
+    const { app } = gateway();
+    assert.equal((await post(app, "/v1/invoke", invoke())).status, 403, "no grant yet");
+    await post(app, "/v1/grants", grant());
+    assert.equal((await post(app, "/v1/invoke", invoke(agent, "docs.outline"))).status, 403, "not granted");
+    assert.equal((await post(app, "/v1/invoke", invoke(intruder))).status, 403, "not the agent");
+    const once = invoke();
+    assert.equal((await post(app, "/v1/invoke", once)).status, 200);
+    assert.equal((await post(app, "/v1/invoke", once)).status, 401, "replay");
+    assert.equal((await post(app, "/v1/invoke", invoke())).status, 200);
+    assert.equal((await post(app, "/v1/invoke", invoke())).status, 403, "limit of 2 calls");
+  });
+
+  it("accepts grants only from the owner", async () => {
+    const { app } = gateway();
+    assert.equal((await post(app, "/v1/grants", grant(intruder))).status, 403);
+  });
+});

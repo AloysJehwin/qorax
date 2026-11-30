@@ -1,0 +1,5 @@
+{
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": { "noUncheckedIndexedAccess": false },
+  "include": ["hardhat.config.ts", "test/**/*.ts", "ignition/**/*.ts", "artifacts/**/*.d.ts", "types/**/*.d.ts"]
+}

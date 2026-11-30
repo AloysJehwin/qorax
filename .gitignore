@@ -1,0 +1,18 @@
+# Secrets: never commit
+.env
+.env.*
+!.env.example
+*.env
+
+# Dependencies and build output
+node_modules/
+dist/
+out/
+cache/
+artifacts/
+broadcast/
+*.tsbuildinfo
+.DS_Store
+
+# Agent receipts (local)
+.receipts/

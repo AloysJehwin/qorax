@@ -1,0 +1,20 @@
+{
+  "name": "@qorax/agent",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "The bounded agent: holds only its own keys, calls tools through the gateway, pays inside on-chain limits.",
+  "scripts": {
+    "start": "tsx src/cli.ts",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@qorax/core": "workspace:*",
+    "viem": "^2.58.8"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.4",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.3"
+  }
+}
