@@ -32,10 +32,26 @@ ul, ol { list-style: none; margin: 0; padding: 0; }
 .denied li { color: var(--bad); }
 .row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
 .activity ol { margin-top: 12px; max-height: 70vh; overflow-y: auto; }
-.ev { display: grid; grid-template-columns: 80px 80px 1fr; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+.ev { display: grid; grid-template-columns: 64px 76px 1fr; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
 .ev time { color: var(--muted); font-variant-numeric: tabular-nums; }
 .kind { font-size: 12px; font-weight: 600; text-transform: uppercase; }
 .ev.grant .kind, .ev.invoke .kind { color: var(--ok); }
 .ev.receipt .kind { color: var(--info); }
 .ev.redacted .kind { color: var(--warn); }
 .ev.blocked .kind, .ev.error .kind { color: var(--bad); }
+a { color: var(--info); text-decoration: none; }
+a:hover { text-decoration: underline; }
+.lede { max-width: 820px; margin: -8px 0 24px; color: var(--muted); line-height: 1.5; }
+.status.live { color: var(--ok); }
+.status.recorded { color: var(--warn); }
+.status.connecting { color: var(--muted); }
+.note { margin: 8px 0 0; }
+.ev.settled .kind { color: var(--info); }
+.ev.refused .kind { color: var(--bad); }
+.ev.info .kind { color: var(--muted); }
+.ev .msg a { color: var(--text); text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
+.proofs { margin-top: 16px; }
+.proofs ul { margin-top: 12px; display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 0 24px; }
+.proofs li { display: flex; flex-direction: column; gap: 2px; padding: 10px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+footer { margin-top: 24px; font-size: 13px; line-height: 1.6; }
+code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; background: var(--panel); padding: 1px 6px; border-radius: 6px; border: 1px solid var(--line); }

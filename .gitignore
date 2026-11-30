@@ -19,3 +19,6 @@ broadcast/
 
 # Agent deliverables (local)
 apps/agent/out/
+
+# Local editor/agent config
+.claude/
