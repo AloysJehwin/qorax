@@ -4,6 +4,8 @@
 
 Built for QoreChain *Build Before Q-Day*, category **Post-Quantum AI Agents**.
 
+**Live:** [qorax-navy.vercel.app](https://qorax-navy.vercel.app). The page shows a recorded testnet run with explorer links to every on-chain step; open it with `?gateway=http://localhost:8787` while your own gateway runs to see the live feed.
+
 | Track requirement | Where Qorax meets it |
 |---|---|
 | Scoped EVM window | The agent opens its **own** window, limited to the TaskEscrow contract (`pnpm agent window`) |
