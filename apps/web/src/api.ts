@@ -1,7 +1,32 @@
-/** Client for the owner's local control API (apps/control). */
+/**
+ * Client for the owner's control API: the local one (apps/control, background runs and
+ * polling) or the hosted one (apps/hosted, each run streamed inside its request).
+ */
+import type { HostedEvent } from "./hostedTasks.ts";
 
 const params = new URLSearchParams(window.location.search);
 export const CONTROL_URL = params.get("api") ?? import.meta.env.VITE_CONTROL_URL ?? "http://127.0.0.1:8788";
+
+const ACCESS_KEY = "qorax.access";
+let accessMemory = "";
+/** The hosted console's access code, kept for this browser session only. */
+export const accessCode = {
+  get(): string {
+    try {
+      return sessionStorage.getItem(ACCESS_KEY) ?? accessMemory;
+    } catch {
+      return accessMemory;
+    }
+  },
+  set(code: string): void {
+    accessMemory = code;
+    try {
+      sessionStorage.setItem(ACCESS_KEY, code);
+    } catch {
+      // session storage unavailable: memory only
+    }
+  },
+};
 
 export interface Capability {
   id: string;
@@ -11,6 +36,9 @@ export interface Capability {
 }
 
 export interface Status {
+  /** "hosted": the Vercel backend, which streams runs and keeps no task history. */
+  mode?: "local" | "hosted";
+  accessRequired?: boolean;
   network: { name: string; chainId: string; evmChainId: number; explorer: string };
   escrow: string;
   provider: string;
@@ -82,10 +110,38 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
   return body;
 }
 
-const post = <T>(path: string, body: unknown) =>
-  call<T>(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+const writeHeaders = (): Record<string, string> => {
+  const code = accessCode.get();
+  return { "content-type": "application/json", ...(code ? { "x-qorax-access": code } : {}) };
+};
+
+const post = <T>(path: string, body: unknown) => call<T>(path, { method: "POST", headers: writeHeaders(), body: JSON.stringify(body) });
+
+/**
+ * Hosted backend: start a task and follow it. The response is one JSON event per line,
+ * for as long as the run takes; a refusal (bad input, wrong access code) is plain JSON.
+ */
+async function streamTask(t: NewTask, onEvent: (e: HostedEvent) => void): Promise<void> {
+  const res = await fetch(`${CONTROL_URL}/api/tasks`, { method: "POST", headers: writeHeaders(), body: JSON.stringify(t) });
+  if (!res.ok || !res.body) {
+    const body = (await res.json().catch(() => ({}))) as { reason?: string };
+    throw new ApiError(body.reason ?? `HTTP ${res.status}`);
+  }
+  const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+  let pending = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    pending += value;
+    const lines = pending.split("\n");
+    pending = lines.pop() ?? "";
+    for (const line of lines) if (line.trim()) onEvent(JSON.parse(line) as HostedEvent);
+  }
+  if (pending.trim()) onEvent(JSON.parse(pending) as HostedEvent);
+}
 
 export const api = {
+  streamTask,
   status: (signal?: AbortSignal) => call<Status>("/api/status", { signal }),
   tasks: () => call<{ tasks: Task[] }>("/api/tasks").then((b) => b.tasks),
   task: (id: string) => call<Task>(`/api/tasks/${id}`),

@@ -1,0 +1,172 @@
+import { timingSafeEqual } from "node:crypto";
+import { Hono } from "hono";
+import { cors } from "hono/cors";
+import { stream } from "hono/streaming";
+import type { Hex } from "viem";
+import {
+  agentLimitsOnChain,
+  agentLinkProof,
+  closeEscrowTask,
+  formatUqor,
+  linkAgent,
+  openWindow,
+  pqcKeyState,
+  qorToUqor,
+  readEscrowTask,
+  registerPqcKey,
+  revokeAgent,
+  txUrl,
+  windowStatus,
+} from "@qorax/core";
+import { CAPABILITIES } from "../../gateway/src/capabilities.ts";
+import { validateLimits, validateTask, type LimitsInput, type NewTaskInput } from "../../control/src/app.ts";
+import type { HostedContext } from "./context.ts";
+import { runHostedTask } from "./run-task.ts";
+
+const sameCode = (given: string, expected: string) => {
+  const a = Buffer.from(given);
+  const b = Buffer.from(expected);
+  return a.length === b.length && timingSafeEqual(a, b);
+};
+
+async function balance(ctx: HostedContext, address: string): Promise<string> {
+  const r = await fetch(`${ctx.net.rest}/cosmos/bank/v1beta1/balances/${address}`);
+  if (!r.ok) return "0";
+  const b = (await r.json()) as { balances?: { denom: string; amount: string }[] };
+  return b.balances?.find((x) => x.denom === "uqor")?.amount ?? "0";
+}
+
+/**
+ * The hosted API: the same routes as the local control API, but stateless. A task runs
+ * inside its POST request and streams its progress; refunds, limits and keys are single
+ * chain actions. Every write needs the access code (header x-qorax-access).
+ */
+export function createHostedApp(getContext: () => Promise<HostedContext>, opts: { allowedOrigins: string[] }) {
+  const app = new Hono().basePath("/api");
+  app.use("*", cors({ origin: opts.allowedOrigins, allowMethods: ["GET", "POST"], allowHeaders: ["content-type", "x-qorax-access"] }));
+
+  app.use("*", async (c, next) => {
+    if (c.req.method !== "POST") return next();
+    if (!(c.req.header("content-type") ?? "").includes("application/json")) return c.json({ ok: false, reason: "send JSON" }, 415);
+    const ctx = await getContext();
+    if (ctx.accessCode && !sameCode(c.req.header("x-qorax-access") ?? "", ctx.accessCode)) {
+      return c.json({ ok: false, reason: "a valid access code is required" }, 401);
+    }
+    return next();
+  });
+
+  app.onError((e, c) => c.json({ ok: false, reason: e instanceof Error ? e.message : String(e) }, 500));
+
+  app.get("/status", async (c) => {
+    const ctx = await getContext();
+    const { net, owner, agent, gatewayAccount } = ctx;
+    const [ownerBal, ownerKey, ownerWin, agentBal, agentKeyState, agentWin, gatewayBal, limits] = await Promise.all([
+      balance(ctx, owner.cosmos),
+      pqcKeyState(net, owner),
+      windowStatus(net, owner.cosmos),
+      balance(ctx, agent.cosmos),
+      pqcKeyState(net, agent),
+      windowStatus(net, agent.cosmos),
+      balance(ctx, gatewayAccount.cosmos),
+      agentLimitsOnChain(net, owner.cosmos, ctx.agentKey).catch(() => null),
+    ]);
+    const rule = limits?.rules.find((r) => r.id === "qorax-agent");
+    return c.json({
+      mode: "hosted",
+      accessRequired: Boolean(ctx.accessCode),
+      network: { name: net.name, chainId: net.chainId, evmChainId: net.evmChainId, explorer: net.explorer },
+      escrow: ctx.escrow,
+      provider: ctx.provider,
+      owner: { evm: owner.evm, cosmos: owner.cosmos, balance: formatUqor(ownerBal), pqcKey: ownerKey, window: { live: ownerWin.live, remainingTxs: ownerWin.remainingTxs.toString() } },
+      agent: {
+        evm: agent.evm,
+        cosmos: agent.cosmos,
+        balance: formatUqor(agentBal),
+        pqcKey: agentKeyState,
+        window: { found: agentWin.found, live: agentWin.live, remainingTxs: agentWin.remainingTxs.toString(), allowedTargets: agentWin.allowedTargets },
+        spendingKey: Buffer.from(ctx.agentKey.publicKey).toString("hex"),
+      },
+      gateway: {
+        online: true,
+        url: "in this function",
+        cosmos: gatewayAccount.cosmos,
+        model: ctx.modelEnabled,
+        balance: formatUqor(gatewayBal),
+        capabilities: CAPABILITIES.map(({ id, title, description, priceUqor }) => ({ id, title, description, priceUqor })),
+      },
+      limits:
+        limits?.link && rule
+          ? {
+              perTx: formatUqor(rule.perTxLimit),
+              daily: formatUqor(rule.dailyLimit),
+              permissions: limits.link.permissions,
+              expires: new Date(Number(limits.link.expiryUnix) * 1000).toISOString(),
+              revoked: limits.link.revoked,
+              paymentsMade: limits.paymentsMade.toString(),
+            }
+          : null,
+    });
+  });
+
+  // Online the console keeps its own task history; this API keeps none.
+  app.get("/tasks", (c) => c.json({ tasks: [] }));
+
+  app.post("/tasks", async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as Partial<NewTaskInput>;
+    const problem = validateTask(body, CAPABILITIES.map((x) => x.id));
+    if (problem) return c.json({ ok: false, reason: problem }, 400);
+    const ctx = await getContext();
+    c.header("content-type", "application/x-ndjson; charset=utf-8");
+    c.header("cache-control", "no-store");
+    return stream(c, async (s) => {
+      const lines: Promise<unknown>[] = [];
+      await runHostedTask(ctx, body as NewTaskInput, (e) => void lines.push(s.writeln(JSON.stringify(e))));
+      await Promise.all(lines);
+    });
+  });
+
+  app.post("/tasks/:id/close", async (c) => {
+    const ctx = await getContext();
+    const id = c.req.param("id") as Hex;
+    const state = await readEscrowTask(ctx.net, ctx.escrow, id);
+    if (!state) return c.json({ ok: false, reason: "the escrow has no such task" }, 404);
+    if (state.closed) return c.json({ ok: false, reason: "already closed" }, 409);
+    const w = await openWindow(ctx.net, ctx.owner, { blocks: 300, maxTxs: 1, allowedTargets: [ctx.escrow], maxValueUqor: qorToUqor("0.5") });
+    if (w.code !== 0) return c.json({ ok: false, reason: `the chain refused the owner's window: ${w.rawLog}` }, 502);
+    const hash = await closeEscrowTask(ctx.net, ctx.owner, ctx.escrow, id);
+    return c.json({ ok: true, url: txUrl(ctx.net, hash) });
+  });
+
+  app.post("/agent/limits", async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as Partial<LimitsInput>;
+    const problem = validateLimits(body);
+    if (problem) return c.json({ ok: false, reason: problem }, 400);
+    const ctx = await getContext();
+    const l = body as LimitsInput;
+    const res = await linkAgent(ctx.net, ctx.owner, agentLinkProof(ctx.net, ctx.owner.cosmos, ctx.agentKey), {
+      perTxUqor: qorToUqor(l.perTxQor),
+      dailyUqor: qorToUqor(l.dailyQor),
+      expiresInHours: l.hours,
+    });
+    if (res.code !== 0) return c.json({ ok: false, reason: `the chain refused the link: ${res.rawLog}` }, 502);
+    return c.json({ ok: true, url: txUrl(ctx.net, res.transactionHash) });
+  });
+
+  app.post("/agent/revoke", async (c) => {
+    const ctx = await getContext();
+    const res = await revokeAgent(ctx.net, ctx.owner, ctx.agentKey);
+    if (res.code !== 0) return c.json({ ok: false, reason: `the chain refused the revocation: ${res.rawLog}` }, 502);
+    return c.json({ ok: true, url: txUrl(ctx.net, res.transactionHash) });
+  });
+
+  app.post("/setup/register", async (c) => {
+    const { who } = (await c.req.json().catch(() => ({}))) as { who?: string };
+    const ctx = await getContext();
+    const acc = who === "owner" ? ctx.owner : who === "agent" ? ctx.agent : who === "gateway" ? ctx.gatewayAccount : undefined;
+    if (!acc) return c.json({ ok: false, reason: "who must be owner, agent or gateway" }, 400);
+    const res = await registerPqcKey(ctx.net, acc);
+    return c.json({ ok: true, message: res ? `${who} key registered` : `${who} key already registered`, ...(res ? { url: txUrl(ctx.net, res.transactionHash) } : {}) });
+  });
+
+  return app;
+}

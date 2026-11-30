@@ -101,9 +101,10 @@ export async function sendGrant(
   gatewayUrl: string,
   taskId: string,
   grant: GrantParams,
+  fetchImpl: typeof fetch = fetch,
 ): Promise<{ ok: true } | { ok: false; reason: string }> {
   const envelope = signEnvelope(owner, { chainId: net.chainId, to: "gateway", type: "grant", taskId, body: grant });
-  const res = await fetch(`${gatewayUrl}/v1/grants`, {
+  const res = await fetchImpl(`${gatewayUrl}/v1/grants`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(envelope),

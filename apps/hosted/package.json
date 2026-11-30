@@ -1,0 +1,26 @@
+{
+  "name": "@qorax/hosted",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "The hosted backend for Vercel: control API, gateway and agent in one streaming serverless function.",
+  "scripts": {
+    "dev": "tsx watch src/local.ts",
+    "start": "tsx src/local.ts",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "node --import tsx --test src/*.test.ts"
+  },
+  "dependencies": {
+    "@hono/node-server": "^2.1.11",
+    "@qorax/core": "workspace:*",
+    "@qorechain/sdk": "0.14.0",
+    "hono": "^4.13.23",
+    "viem": "^2.58.8"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.4",
+    "esbuild": "^0.28.2",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.3"
+  }
+}

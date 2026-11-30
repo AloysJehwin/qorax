@@ -106,6 +106,37 @@ importers:
         specifier: ^5.9.3
         version: 5.9.3
 
+  apps/hosted:
+    dependencies:
+      '@hono/node-server':
+        specifier: ^2.1.11
+        version: 2.1.11(hono@4.13.23)
+      '@qorax/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      '@qorechain/sdk':
+        specifier: 0.14.0
+        version: 0.14.0(viem@2.58.8(typescript@5.9.3)(zod@3.25.76))
+      hono:
+        specifier: ^4.13.23
+        version: 4.13.23
+      viem:
+        specifier: ^2.58.8
+        version: 2.58.8(typescript@5.9.3)(zod@3.25.76)
+    devDependencies:
+      '@types/node':
+        specifier: ^24.19.4
+        version: 24.19.4
+      esbuild:
+        specifier: ^0.28.2
+        version: 0.28.2
+      tsx:
+        specifier: ^4.23.15
+        version: 4.23.15
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
+
   apps/web:
     dependencies:
       react:

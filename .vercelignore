@@ -1,0 +1,19 @@
+# Never upload secrets or local state with `vercel deploy`.
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
+apps/hosted/.access-code
+apps/control/data
+apps/agent/out
+apps/agent/.receipts
+
+# Not needed to build the site or the function.
+node_modules
+.git
+.vercel
+contracts/artifacts
+contracts/cache
+contracts/types

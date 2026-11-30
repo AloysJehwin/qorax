@@ -4,7 +4,7 @@
 
 Built for QoreChain *Build Before Q-Day*, category **Post-Quantum AI Agents**.
 
-**Live:** [qorax-navy.vercel.app](https://qorax-navy.vercel.app). The page shows a recorded testnet run with explorer links to every on-chain step; open it with `?gateway=http://localhost:8787` while your own gateway runs to see the live feed.
+**Live console:** [qorax-navy.vercel.app](https://qorax-navy.vercel.app). It runs real tasks on the QoreChain testnet: pick the services, set the budget and limits, approve, and watch the agent research, pay on chain and deliver the deck. Viewing is open; starting tasks or changing limits needs the access code given in the submission, so the demo wallet's test funds can't be drained.
 
 | Track requirement | Where Qorax meets it |
 |---|---|
@@ -48,6 +48,7 @@ Details and the attack demo: [docs/architecture.md](docs/architecture.md). The v
 | `apps/gateway` | Hono server: grants, tool invocation, credential redaction, receipt signing, audit stream |
 | `apps/agent` | The agent: planner, settlement and deliverables; holds only its own keys |
 | `apps/control` | The owner's local control API (127.0.0.1 only): fund tasks, grant services, set agent limits, run the agent, refund |
+| `apps/hosted` | The same backend for Vercel: one streaming serverless function (`pnpm build:vercel`). A task runs inside its request and streams its progress; writes need an access code |
 | `apps/web` | The console: new task, Mission Control, wallet and limits, proof. Falls back to a recorded testnet run when no control API is reachable |
 | `scripts` | Owner tools: `derive-key`, `wallet`, `task`, `new-keys` |
 
@@ -116,7 +117,8 @@ The CLI equivalents and the full flow are in [docs/architecture.md](docs/archite
 | Claude planner (Opus 5.5 through the gateway's `model.claude` capability) | Implemented and unit-tested; not yet run live (needs `ANTHROPIC_API_KEY` in `apps/gateway/.env`) |
 | Agent payments under those limits (`pnpm agent pay`) | Written; not yet run on testnet |
 | Live competitor research (Tavily web search, key held only by the gateway) | Implemented: monthly prices extracted with the source sentence and URL, official sites preferred, unpublished prices reported as such. 5 tests; live endpoint checked. Set `TAVILY_API_KEY` in `apps/gateway/.env` (free tier, no card); without it the tool returns sample data labelled as such |
-| Signing in the browser with QoreX instead of the local dev wallet | Not built yet |
+| Hosted console on Vercel | **Live on testnet**: a full task ran in the deployed function (deposit, grant, live research, 2 receipts verified with `pqcVerify`, deck streamed back). 4 tests for the access code and input checks. Online, the owner, gateway and agent share one function, each signing with its own keys; locally they are separate processes, so only there does the agent's process never hold the other keys |
+| Signing in the browser with QoreX instead of a server-held dev wallet | Not built yet |
 
 ## Credits
 

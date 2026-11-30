@@ -121,3 +121,7 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 @media (max-width: 860px) { .mission { grid-template-columns: 1fr; } .accounts { display: block; overflow-x: auto; } }
 .wallet { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); }
 @media (max-width: 860px) { .wallet { grid-template-columns: 1fr; } }
+.banner.hosted { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; color: var(--muted); }
+.access { display: flex; gap: 8px; align-items: center; }
+.access input { width: 220px; padding: 6px 10px; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

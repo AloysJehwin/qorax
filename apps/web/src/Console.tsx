@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
-import { api, qor, qorFromWei, short, type Status, type Task } from "./api.ts";
+import { accessCode, api, qor, qorFromWei, short, type Status, type Task } from "./api.ts";
+import { base64ToBlob, hostedTasks, saveFile } from "./hostedTasks.ts";
+import { PROOFS } from "./recorded.ts";
 
 const qorBal = (b: string) => `${Number.parseFloat(b).toFixed(2)} QOR`;
-import { PROOFS } from "./recorded.ts";
 
 type Tab = "new" | "mission" | "wallet" | "proof";
 
@@ -11,22 +12,29 @@ const EXAMPLE_GOAL =
 
 export function Console({ initial }: { initial: Status }) {
   const [status, setStatus] = useState<Status>(initial);
+  const hosted = status.mode === "hosted";
   const [tab, setTab] = useState<Tab>("new");
-  const [tasks, setTasks] = useState<Task[]>([]);
+  const [tasks, setTasks] = useState<Task[]>(() => (hosted ? hostedTasks.list() : []));
   const [selected, setSelected] = useState<string | undefined>();
 
   const refreshStatus = useCallback(() => api.status().then(setStatus).catch(() => {}), []);
-  const refreshTasks = useCallback(() => api.tasks().then(setTasks).catch(() => {}), []);
+  // Locally the control API keeps task history; online the browser does (hostedTasks).
+  const refreshTasks = useCallback(
+    () => (hosted ? Promise.resolve(setTasks(hostedTasks.list())) : api.tasks().then(setTasks).catch(() => {})),
+    [hosted],
+  );
 
   useEffect(() => {
     void refreshTasks();
-    const t = setInterval(() => void refreshTasks(), 2000);
+    const unsubscribe = hosted ? hostedTasks.subscribe(() => setTasks(hostedTasks.list())) : undefined;
+    const t = hosted ? undefined : setInterval(() => void refreshTasks(), 2000);
     const s = setInterval(() => void refreshStatus(), 15000);
     return () => {
-      clearInterval(t);
+      unsubscribe?.();
+      if (t) clearInterval(t);
       clearInterval(s);
     };
-  }, [refreshTasks, refreshStatus]);
+  }, [hosted, refreshTasks, refreshStatus]);
 
   const active = tasks.find((t) => t.status === "funding" || t.status === "granting" || t.status === "running");
   const open = (id: string) => {
@@ -62,18 +70,60 @@ export function Console({ initial }: { initial: Status }) {
       {!status.gateway.online && (
         <p className="banner bad">The gateway is offline at {status.gateway.url}. Start it with <code>pnpm gateway</code> to run tasks.</p>
       )}
+      {hosted && (
+        <div className="banner hosted">
+          <span>
+            Hosted demo on QoreChain testnet. The owner, gateway and agent run in one Vercel function here, each signing with its own keys;
+            the local version runs them as separate processes.
+          </span>
+          {status.accessRequired && <AccessCodeField />}
+        </div>
+      )}
 
-      {tab === "new" && <NewTask status={status} busy={Boolean(active)} onStarted={(id) => (void refreshTasks(), open(id))} />}
-      {tab === "mission" && <Mission tasks={tasks} selected={selected ?? tasks[0]?.id} onSelect={setSelected} onChange={refreshTasks} />}
+      {tab === "new" && <NewTask status={status} busy={Boolean(active)} hosted={hosted} onStarted={(id) => (void refreshTasks(), open(id))} />}
+      {tab === "mission" && (
+        <Mission tasks={tasks} selected={selected ?? tasks[0]?.id} hosted={hosted} onSelect={setSelected} onChange={refreshTasks} />
+      )}
       {tab === "wallet" && <Wallet status={status} onChange={refreshStatus} />}
       {tab === "proof" && <ProofView status={status} tasks={tasks} />}
     </div>
   );
 }
 
+/** The hosted console's access code: asked once, kept for this browser session. */
+function AccessCodeField() {
+  const [saved, setSaved] = useState(() => Boolean(accessCode.get()));
+  const [value, setValue] = useState("");
+  if (saved) {
+    return (
+      <button className="secondary small" onClick={() => setSaved(false)}>
+        Access code set · change
+      </button>
+    );
+  }
+  return (
+    <form
+      className="access"
+      onSubmit={(e) => {
+        e.preventDefault();
+        accessCode.set(value.trim());
+        setSaved(Boolean(value.trim()));
+      }}
+    >
+      <label>
+        <span className="sr-only">Access code</span>
+        <input type="password" value={value} onChange={(e) => setValue(e.target.value)} placeholder="Access code to run tasks" autoComplete="off" />
+      </label>
+      <button className="primary small" type="submit">
+        Save
+      </button>
+    </form>
+  );
+}
+
 /* ---------------------------------- New task ---------------------------------- */
 
-function NewTask({ status, busy, onStarted }: { status: Status; busy: boolean; onStarted: (id: string) => void }) {
+function NewTask({ status, busy, hosted, onStarted }: { status: Status; busy: boolean; hosted: boolean; onStarted: (id: string) => void }) {
   const caps = status.gateway.capabilities;
   const [goal, setGoal] = useState(EXAMPLE_GOAL);
   const [competitors, setCompetitors] = useState("");
@@ -95,9 +145,10 @@ function NewTask({ status, busy, onStarted }: { status: Status; busy: boolean; o
     e.preventDefault();
     setError(undefined);
     setSending(true);
+    let startedId = "";
     try {
       const names = competitors.split(",").map((s) => s.trim()).filter(Boolean);
-      const { id } = await api.createTask({
+      const input = {
         goal,
         capabilities: chosen,
         budgetQor: budget,
@@ -105,10 +156,27 @@ function NewTask({ status, busy, onStarted }: { status: Status; busy: boolean; o
         hours,
         maxCalls,
         ...(names.length ? { competitors: names } : {}),
-      });
-      onStarted(id);
+      };
+      if (hosted) {
+        // The run happens inside this request; follow it as it streams.
+        await api.streamTask(input, (ev) => {
+          if (ev.type === "task") {
+            startedId = ev.task.id;
+            hostedTasks.apply(startedId, ev);
+            onStarted(startedId);
+          } else if (startedId) {
+            hostedTasks.apply(startedId, ev);
+          }
+        });
+      } else {
+        const { id } = await api.createTask(input);
+        onStarted(id);
+      }
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      const message = err instanceof Error ? err.message : String(err);
+      // Once a hosted run has started, its errors belong on the task, not on this form.
+      if (startedId) hostedTasks.apply(startedId, { type: "patch", patch: { status: "failed", error: `connection lost: ${message}` } });
+      else setError(message);
     } finally {
       setSending(false);
     }
@@ -242,7 +310,19 @@ const STAGES: { label: string; done: (t: Task) => boolean }[] = [
   { label: "Delivered", done: (t) => Boolean(t.deliverables) },
 ];
 
-function Mission({ tasks, selected, onSelect, onChange }: { tasks: Task[]; selected?: string; onSelect: (id: string) => void; onChange: () => void }) {
+function Mission({
+  tasks,
+  selected,
+  hosted,
+  onSelect,
+  onChange,
+}: {
+  tasks: Task[];
+  selected?: string;
+  hosted: boolean;
+  onSelect: (id: string) => void;
+  onChange: () => void;
+}) {
   const task = tasks.find((t) => t.id === selected);
   if (tasks.length === 0) return <section className="card empty">No tasks yet. Start one from New task.</section>;
   return (
@@ -261,23 +341,27 @@ function Mission({ tasks, selected, onSelect, onChange }: { tasks: Task[]; selec
           ))}
         </ul>
       </section>
-      {task ? <TaskDetail task={task} onChange={onChange} /> : <section className="card">Select a task.</section>}
+      {task ? <TaskDetail task={task} hosted={hosted} onChange={onChange} /> : <section className="card">Select a task.</section>}
     </main>
   );
 }
 
-function TaskDetail({ task, onChange }: { task: Task; onChange: () => void }) {
+function TaskDetail({ task, hosted, onChange }: { task: Task; hosted: boolean; onChange: () => void }) {
   const [closing, setClosing] = useState(false);
   const [error, setError] = useState<string>();
   const spent = task.settlements.filter((s) => s.txHash).reduce((sum, s) => sum + qorFromWei(s.amountWei), 0);
   const budget = Number(task.budgetQor);
   const canClose = Boolean(task.fundUrl) && (task.status === "done" || task.status === "failed");
+  // Online, the deck and report arrived in the task's stream and live in this browser.
+  const files = hosted ? hostedTasks.files(task.id) : undefined;
+  const name = (f: string) => `qorax-${task.id.slice(2, 10)}-${f}`;
 
   async function close() {
     setClosing(true);
     setError(undefined);
     try {
-      await api.closeTask(task.id);
+      const r = await api.closeTask(task.id);
+      if (hosted) hostedTasks.closed(task.id, r.url);
       onChange();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -316,12 +400,34 @@ function TaskDetail({ task, onChange }: { task: Task; onChange: () => void }) {
 
       {task.deliverables && (
         <div className="downloads">
-          <a className="primary" href={api.fileUrl(task.id, "presentation.pptx")}>
-            Download presentation
-          </a>
-          <a className="secondary" href={api.fileUrl(task.id, "report.md")}>
-            Download report
-          </a>
+          {hosted ? (
+            files ? (
+              <>
+                <button
+                  className="primary"
+                  onClick={() =>
+                    saveFile(name("presentation.pptx"), base64ToBlob(files.pptxBase64, "application/vnd.openxmlformats-officedocument.presentationml.presentation"))
+                  }
+                >
+                  Download presentation
+                </button>
+                <button className="secondary" onClick={() => saveFile(name("report.md"), new Blob([files.report], { type: "text/markdown" }))}>
+                  Download report
+                </button>
+              </>
+            ) : (
+              <span className="muted">The files were delivered to the browser that ran this task.</span>
+            )
+          ) : (
+            <>
+              <a className="primary" href={api.fileUrl(task.id, "presentation.pptx")}>
+                Download presentation
+              </a>
+              <a className="secondary" href={api.fileUrl(task.id, "report.md")}>
+                Download report
+              </a>
+            </>
+          )}
           <span className="muted">
             {task.deliverables.slides} content slides · {task.deliverables.mode === "claude" ? "planned by Claude" : "scripted plan"}
           </span>

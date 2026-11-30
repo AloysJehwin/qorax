@@ -29,6 +29,8 @@ export class GatewayClient implements ToolGateway {
     private readonly signer: MessageSigner,
     private readonly chainId: string,
     private readonly taskId: string,
+    /** The hosted build passes the gateway's in-process handler here. */
+    private readonly fetchImpl: typeof fetch = fetch,
   ) {}
 
   async invoke<T = unknown>(capability: string, input: Record<string, unknown>): Promise<InvokeResult<T>> {
@@ -40,7 +42,7 @@ export class GatewayClient implements ToolGateway {
       body: { capability, input },
       ttlSeconds: 300,
     });
-    const res = await fetch(`${this.url}/v1/invoke`, {
+    const res = await this.fetchImpl(`${this.url}/v1/invoke`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify(envelope),

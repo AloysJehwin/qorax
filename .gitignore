@@ -25,3 +25,11 @@ apps/agent/out/
 
 # Control API task history (local)
 apps/control/data/
+
+# Vercel build output and CLI link (.env.local holds a short-lived Vercel token)
+.vercel/
+.env*
+!.env.example
+
+# Hosted console access code (local copy)
+apps/hosted/.access-code
