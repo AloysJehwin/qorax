@@ -1,0 +1,24 @@
+{
+  "name": "@qorax/control",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "The owner's local control API: fund tasks, grant tools, set agent limits, run the agent, refund.",
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "start": "tsx src/server.ts",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "node --import tsx --test src/*.test.ts"
+  },
+  "dependencies": {
+    "@hono/node-server": "^2.1.11",
+    "@qorax/core": "workspace:*",
+    "hono": "^4.13.23",
+    "viem": "^2.58.8"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.4",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.3"
+  }
+}

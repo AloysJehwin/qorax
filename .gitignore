@@ -22,3 +22,6 @@ apps/agent/out/
 
 # Local editor/agent config
 .claude/
+
+# Control API task history (local)
+apps/control/data/

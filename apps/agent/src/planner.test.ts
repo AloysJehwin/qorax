@@ -97,6 +97,27 @@ describe("planner (Claude through the gateway)", () => {
     assert.match(r.deck.recommendation, /\$29 per month/);
     assert.deepEqual(r.deck.slides.map((s) => s.title), ["Pricing at a glance", "Where the market sits", "Market snapshot"]);
   });
+
+  it("plans without the model when the owner did not grant it", async () => {
+    const gw = new FakeGateway([], {
+      "research.competitors": { ok: true, capability: "research.competitors", result: RESEARCH, receipt: receipt("research.competitors") },
+      "docs.outline": { ok: true, capability: "docs.outline", result: { slides: [] }, receipt: receipt("docs.outline") },
+    });
+    gw.invoke = (async (capability: string, input: Record<string, unknown>) => {
+      if (capability === "model.claude") return { ok: false, status: 403, reason: 'capability "model.claude" is not in the grant' };
+      return FakeGateway.prototype.invoke.call(gw, capability, input);
+    }) as typeof gw.invoke;
+    const events: string[] = [];
+    const r = await runPlanner("Research my competitors Acme and Globex", gw, { onEvent: (e) => events.push(e.kind) });
+    assert.equal(r.mode, "scripted");
+    assert.ok(events.includes("fallback"));
+  });
+
+  it("does not hide other refusals behind the fallback", async () => {
+    const gw = new FakeGateway([]);
+    gw.invoke = (async () => ({ ok: false, status: 403, reason: "grant expired" })) as typeof gw.invoke;
+    await assert.rejects(runPlanner("goal", gw), /grant expired/);
+  });
 });
 
 describe("competitorsFromGoal", () => {

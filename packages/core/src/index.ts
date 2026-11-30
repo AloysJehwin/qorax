@@ -8,3 +8,4 @@ export * from "./agent-link.ts";
 export * from "./envelope.ts";
 export * from "./receipt.ts";
 export * from "./units.ts";
+export * from "./escrow-owner.ts";

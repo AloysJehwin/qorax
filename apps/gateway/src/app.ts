@@ -73,7 +73,7 @@ export function createGateway(deps: GatewayDeps) {
   const app = new Hono();
   app.use("/v1/*", cors());
 
-  app.get("/health", (c) => c.json({ ok: true, gateway: deps.signer.cosmos }));
+  app.get("/health", (c) => c.json({ ok: true, gateway: deps.signer.cosmos, model: Boolean(deps.callModel) }));
 
   app.get("/v1/capabilities", (c) => c.json({ capabilities: CAPABILITIES }));
 

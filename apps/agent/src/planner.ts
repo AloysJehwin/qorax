@@ -143,8 +143,9 @@ export async function runPlanner(goal: string, gateway: ToolGateway, opts: RunOp
   for (; turns < (opts.maxTurns ?? 8) && !deck; turns++) {
     const r = await gateway.invoke<Message>("model.claude", { system: SYSTEM, messages, tools: TOOLS });
     if (!r.ok) {
-      if (turns === 0 && r.status === 503) {
-        emit({ kind: "fallback", message: `model unavailable (${r.reason}); using the scripted plan` });
+      // No model on the gateway (503), or the owner did not grant one (403): plan without it.
+      if (turns === 0 && (r.status === 503 || (r.status === 403 && /not in the grant/.test(r.reason)))) {
+        emit({ kind: "fallback", message: `model not available to this task (${r.reason}); using the scripted plan` });
         return runScripted(goal, gateway, opts);
       }
       throw new Error(`model call failed: ${r.reason}`);

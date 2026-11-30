@@ -1,5 +1,6 @@
 /**
- * task: the owner's side of a Qorax task (root .env).
+ * task: the owner's side of a Qorax task (root .env). The control API (apps/control)
+ * does the same through the web console.
  *
  *   pnpm task open <agent-0x> <agent-qor1> [budgetQOR=3] [perCallQOR=1] [hours=1]
  *       deposit the budget in TaskEscrow (EVM, owner's own window) and send the gateway
@@ -9,27 +10,25 @@
  *   pnpm task revoke <agent-ed25519-pubkey-hex>     revoke that key now
  *   pnpm task close <TASK_ID>                       end the task, refund the rest to you
  *
- * Needs ESCROW_ADDRESS, PROVIDER_ADDRESS and GATEWAY_URL in .env; `pnpm wallet window
- * --targets <ESCROW_ADDRESS>` opens the window the EVM calls need.
+ * Needs ESCROW_ADDRESS, PROVIDER_ADDRESS, GATEWAY_EVM_ADDRESS and GATEWAY_URL in .env;
+ * `pnpm wallet window --targets <ESCROW_ADDRESS> --max-qor N` opens the window the EVM calls need.
  */
 import { resolve } from "node:path";
-import { createPublicClient, createWalletClient, http, parseEther, toHex, type Address, type Hex } from "viem";
-import { privateKeyToAccount } from "viem/accounts";
+import { parseEther, type Address, type Hex } from "viem";
 import {
   OWNER_ENV,
   accountFromEnv,
-  evmChain,
+  closeEscrowTask,
   linkAgent,
   loadEnv,
+  openEscrowTask,
   qorToUqor,
   qoreNetwork,
   revokeAgent,
-  signEnvelope,
-  taskEscrowAbi,
+  sendGrant,
   txUrl,
   type AgentLinkProof,
 } from "@qorax/core";
-import { randomBytes } from "node:crypto";
 
 loadEnv(resolve(".env"));
 const net = qoreNetwork();
@@ -39,44 +38,28 @@ const need = (k: string): string => {
   return v;
 };
 
-async function evmClients() {
-  const owner = await accountFromEnv(OWNER_ENV);
-  const chain = evmChain(net);
-  return {
-    owner,
-    wallet: createWalletClient({ account: privateKeyToAccount(owner.privateKey as Hex), chain, transport: http() }),
-    pub: createPublicClient({ chain, transport: http() }),
-  };
-}
-
 const commands: Record<string, (args: string[]) => Promise<void>> = {
   async open([agentEvm, agentQor, budget = "3", perCall = "1", hours = "1"]) {
     if (!agentEvm || !agentQor) throw new Error("Use: pnpm task open <agent-0x> <agent-qor1> [budgetQOR] [perCallQOR] [hours]");
-    const { owner, wallet, pub } = await evmClients();
-    const gatewayEvm = need("GATEWAY_EVM_ADDRESS") as Address;
-    const taskId = toHex(randomBytes(32));
+    const owner = await accountFromEnv(OWNER_ENV);
     const expiresAt = BigInt(Math.floor(Date.now() / 1000) + Math.round(Number(hours) * 3600));
-    const hash = await wallet.writeContract({
-      address: need("ESCROW_ADDRESS") as Address,
-      abi: taskEscrowAbi,
-      functionName: "openTask",
-      args: [taskId, agentEvm as Address, gatewayEvm, parseEther(perCall), expiresAt, [need("PROVIDER_ADDRESS") as Address]],
-      value: parseEther(budget),
-      gas: 500_000n,
+    const { taskId, txHash } = await openEscrowTask(net, owner, {
+      escrow: need("ESCROW_ADDRESS") as Address,
+      agent: agentEvm as Address,
+      gateway: need("GATEWAY_EVM_ADDRESS") as Address,
+      providers: [need("PROVIDER_ADDRESS") as Address],
+      budgetWei: parseEther(budget),
+      perCallWei: parseEther(perCall),
+      expiresAt,
     });
-    const r = await pub.waitForTransactionReceipt({ hash });
-    console.log(`${r.status === "success" ? "task opened" : "REVERTED"}: ${budget} QOR budget, ${perCall} QOR per call, ${hours} h  ${txUrl(net, hash)}`);
-    if (r.status !== "success") return void (process.exitCode = 1);
-
-    const grant = signEnvelope(owner, {
-      chainId: net.chainId,
-      to: "gateway",
-      type: "grant",
-      taskId,
-      body: { agent: agentQor, capabilities: ["research.competitors", "docs.outline", "model.claude"], maxCalls: 20, expiresAt: Number(expiresAt) },
+    console.log(`task opened: ${budget} QOR budget, ${perCall} QOR per call, ${hours} h  ${txUrl(net, txHash)}`);
+    const g = await sendGrant(net, owner, need("GATEWAY_URL"), taskId, {
+      agent: agentQor,
+      capabilities: ["research.competitors", "docs.outline", "model.claude"],
+      maxCalls: 20,
+      expiresAt: Number(expiresAt),
     });
-    const res = await fetch(`${need("GATEWAY_URL")}/v1/grants`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(grant) });
-    console.log(res.ok ? "gateway grant registered (signed ML-DSA-87)" : `gateway refused the grant: ${await res.text()}`);
+    console.log(g.ok ? "gateway grant registered (signed ML-DSA-87)" : `gateway refused the grant: ${g.reason}`);
     console.log(`\nPut this in apps/agent/.env:\nTASK_ID=${taskId}`);
   },
 
@@ -98,10 +81,9 @@ const commands: Record<string, (args: string[]) => Promise<void>> = {
 
   async close([taskId]) {
     if (!taskId) throw new Error("Use: pnpm task close <TASK_ID>");
-    const { wallet, pub } = await evmClients();
-    const hash = await wallet.writeContract({ address: need("ESCROW_ADDRESS") as Address, abi: taskEscrowAbi, functionName: "close", args: [taskId as Hex], gas: 200_000n });
-    const r = await pub.waitForTransactionReceipt({ hash });
-    console.log(`${r.status === "success" ? "task closed, unused budget refunded" : "REVERTED"}  ${txUrl(net, hash)}`);
+    const owner = await accountFromEnv(OWNER_ENV);
+    const hash = await closeEscrowTask(net, owner, need("ESCROW_ADDRESS") as Address, taskId as Hex);
+    console.log(`task closed, unused budget refunded  ${txUrl(net, hash)}`);
   },
 };
 

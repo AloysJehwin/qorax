@@ -55,6 +55,7 @@ const DEFAULT_GOAL =
 
 const commands: Record<string, (args: string[]) => Promise<void>> = {
   async run(args) {
+    const json = args.includes("--json");
     const c = args.indexOf("--competitors");
     const competitors = c >= 0 ? (args[c + 1] ?? "").split(",").map((s) => s.trim()).filter(Boolean) : undefined;
     const goal = args.filter((a, i) => !a.startsWith("--") && (c < 0 || i !== c + 1)).join(" ").trim() || DEFAULT_GOAL;
@@ -62,31 +63,65 @@ const commands: Record<string, (args: string[]) => Promise<void>> = {
     const escrow = need("ESCROW_ADDRESS") as Address;
     const a = await agent();
     const gateway = new GatewayClient(gatewayUrl(), a, net.chainId, taskId);
+    /** --json: one JSON object per line, for the control API; otherwise readable text. */
+    const emit = (o: Record<string, unknown> & { type: string }, text: string) => console.log(json ? JSON.stringify(o) : text);
 
-    console.log(`goal   ${goal}`);
-    console.log(`task   ${taskId}\n`);
+    emit({ type: "start", goal, taskId }, `goal   ${goal}\ntask   ${taskId}\n`);
+
+    // The agent's own scoped window: opened with its own key, limited to TaskEscrow.
+    const w = await windowStatus(net, a.cosmos);
+    const scoped = w.allowedTargets.map((t) => t.toLowerCase()).includes(escrow.toLowerCase());
+    if (!w.live || w.remainingTxs < 6n || !scoped) {
+      const res = await openWindow(net, a, { blocks: 1200, maxTxs: 12, perTxGas: 500_000n, allowedTargets: [escrow] });
+      if (res.code !== 0) throw new Error(`could not open the agent's window: ${res.rawLog}`);
+      emit(
+        { type: "window", txHash: res.transactionHash, url: txUrl(net, res.transactionHash) },
+        `  window   opened: 12 txs, TaskEscrow only  ${txUrl(net, res.transactionHash)}`,
+      );
+    }
+
     const result = await runPlanner(goal, gateway, {
       competitors,
-      onEvent: (e) => console.log(`  ${e.kind.padEnd(8)} ${e.message}`),
+      onEvent: (e) => emit({ type: "event", kind: e.kind, message: e.message }, `  ${e.kind.padEnd(8)} ${e.message}`),
     });
 
-    console.log(`\nsettling ${result.receipts.length} gateway receipts in TaskEscrow (pqcVerify on chain)`);
+    emit({ type: "settling", count: result.receipts.length }, `\nsettling ${result.receipts.length} gateway receipts in TaskEscrow (pqcVerify on chain)`);
     const calls: PaidCall[] = [];
     for (const r of result.receipts) {
       const s = await settleReceipt(net, a, escrow, r);
       calls.push({ capability: r.capability, amountWei: r.amountWei, receiptId: r.receiptId, ...(s.ok ? { txHash: s.txHash } : { error: s.reason }) });
-      console.log(`  ${r.capability.padEnd(22)} ${s.ok ? `SETTLED  gas ${s.gasUsed}  ${txUrl(net, s.txHash)}` : `REFUSED: ${s.reason}`}`);
+      emit(
+        s.ok
+          ? { type: "settled", capability: r.capability, amountWei: r.amountWei, txHash: s.txHash, gasUsed: s.gasUsed.toString(), url: txUrl(net, s.txHash) }
+          : { type: "refused", capability: r.capability, amountWei: r.amountWei, reason: s.reason },
+        `  ${r.capability.padEnd(22)} ${s.ok ? `SETTLED  gas ${s.gasUsed}  ${txUrl(net, s.txHash)}` : `REFUSED: ${s.reason}`}`,
+      );
     }
 
     const out = resolve(appDir, "out", taskId.slice(0, 18));
     const files = await writeDeliverables(out, { goal, deck: result.deck, competitors: result.competitors, calls, net, taskId, escrow, mode: result.mode });
-    console.log(`\ndeliverables (${result.mode === "claude" ? `planned by Claude in ${result.modelTurns} turns` : "scripted plan"}):`);
-    console.log(`  ${files.pptxPath}`);
-    console.log(`  ${files.reportPath}`);
+    emit(
+      { type: "done", mode: result.mode, modelTurns: result.modelTurns, deckTitle: result.deck.title, slides: result.deck.slides.length, dir: out },
+      `\ndeliverables (${result.mode === "claude" ? `planned by Claude in ${result.modelTurns} turns` : "scripted plan"}):\n  ${files.pptxPath}\n  ${files.reportPath}`,
+    );
   },
 
-  async whoami() {
+  async whoami(args) {
     const a = await agent();
+    if (args.includes("--json")) {
+      const w = await windowStatus(net, a.cosmos);
+      console.log(
+        JSON.stringify({
+          evm: a.evm,
+          cosmos: a.cosmos,
+          pqcKey: await pqcKeyState(net, a),
+          window: { found: w.found, live: w.live, remainingTxs: w.remainingTxs.toString(), allowedTargets: w.allowedTargets },
+          spendingKey: env("AGENT_ED25519_KEY") ? Buffer.from(spendingKey().publicKey).toString("hex") : null,
+          taskId: env("TASK_ID") ?? null,
+        }),
+      );
+      return;
+    }
     console.log(`agent account   ${a.evm}  (${a.cosmos})`);
     console.log(`ML-DSA-87 key   ${await pqcKeyState(net, a)}`);
     const w = await windowStatus(net, a.cosmos);

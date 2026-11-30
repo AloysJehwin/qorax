@@ -46,8 +46,9 @@ Details and the attack demo: [docs/architecture.md](docs/architecture.md). The v
 | `packages/core` | Shared QoreChain plumbing: networks, accounts, hybrid-signed txs, EVM windows, agent links, ML-DSA-87 envelopes, receipts |
 | `contracts` | Hardhat 3: `TaskEscrow.sol` and its tests (mock PQC precompiles at their real addresses) |
 | `apps/gateway` | Hono server: grants, tool invocation, credential redaction, receipt signing, audit stream |
-| `apps/agent` | The agent CLI: holds only its own keys |
-| `apps/web` | Mission Control: permission card and live activity |
+| `apps/agent` | The agent: planner, settlement and deliverables; holds only its own keys |
+| `apps/control` | The owner's local control API (127.0.0.1 only): fund tasks, grant services, set agent limits, run the agent, refund |
+| `apps/web` | The console: new task, Mission Control, wallet and limits, proof. Falls back to a recorded testnet run when no control API is reachable |
 | `scripts` | Owner tools: `derive-key`, `wallet`, `task`, `new-keys` |
 
 Each process has its own env file: the root `.env` (owner), `apps/gateway/.env` and `apps/agent/.env`. The agent never loads the others.
@@ -87,7 +88,15 @@ pnpm gateway:register
 pnpm agent register
 ```
 
-The full owner and agent flow is in [docs/architecture.md](docs/architecture.md#demo-flow).
+**Run the console.** Starts the gateway (`:8787`), the control API (`127.0.0.1:8788`) and the web console (`:5173`):
+
+```bash
+pnpm dev
+```
+
+Open http://localhost:5173. Describe the task, tick the services the agent may use, set the budget, per-call cap, expiry and call limit, then approve. Mission Control shows every step, with its transaction, until the deck is ready to download. Close the task to refund what's left. Wallet & limits registers keys and sets the agent's on-chain spending limits.
+
+The CLI equivalents and the full flow are in [docs/architecture.md](docs/architecture.md#demo-flow).
 
 ## Status
 
@@ -95,7 +104,8 @@ The full owner and agent flow is in [docs/architecture.md](docs/architecture.md#
 |---|---|
 | ML-DSA-87 envelopes (sign, verify, replay, expiry) | Implemented, 5 unit tests passing |
 | TaskEscrow | Implemented, 15 tests passing against mock precompiles |
-| Gateway grants, invoke, redaction, receipts | Implemented, 4 tests passing (offline) |
+| Gateway grants, invoke, redaction, receipts, Claude capability | Implemented, 6 tests passing (offline) |
+| Interactive console + control API | **On testnet through the UI**: task funded, agent run, 2 receipts settled, deck downloaded; a failed run refunded with Close. 7 API tests (lifecycle, validation, one run at a time, path traversal, CORS) |
 | `derive-key` | Implemented, checked against a throwaway phrase |
 | Owner, gateway, agent ML-DSA-87 keys | **On testnet**: registered, hybrid, possession proven |
 | TaskEscrow with the real `pqcVerify` | **On testnet** at [`0x1ef2ab13…69c0`](https://explore.qore.network/address/0x1ef2ab130d4e50c80c510c2c3a9485f6896569c0); two receipts settled ([1](https://explore.qore.network/tx/0x9c461617fcbda5de4cad23f1d7c08823b15e6b9bffb5ccbfdc55b1935a95d5b6), [2](https://explore.qore.network/tx/0x8def2d4b3c4f5b3a37b475ee747feab6f76b87930e586f8f52ad2b4210de278c), ~258k gas each); replay refused with `ReceiptAlreadySettled` |
@@ -105,7 +115,8 @@ The full owner and agent flow is in [docs/architecture.md](docs/architecture.md#
 | Agent run: plan, tool calls, settlement, deck (`pnpm agent run`) | **On testnet** with the scripted plan: 2 receipts settled per run (~258k gas each), `.pptx` and report written |
 | Claude planner (Opus 5.5 through the gateway's `model.claude` capability) | Implemented and unit-tested; not yet run live (needs `ANTHROPIC_API_KEY` in `apps/gateway/.env`) |
 | Agent payments under those limits (`pnpm agent pay`) | Written; not yet run on testnet |
-| Real upstream API, web wiring | Not built yet |
+| Real upstream API (the research tool returns sample data) | Not built yet |
+| Signing in the browser with QoreX instead of the local dev wallet | Not built yet |
 
 ## Credits
 

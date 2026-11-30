@@ -23,7 +23,9 @@
     "task": "tsx scripts/task.ts",
     "gateway:register": "pnpm --filter @qorax/gateway register",
     "deploy:escrow": "pnpm contracts:build && tsx scripts/deploy-escrow.ts",
-    "balances": "tsx scripts/balances.ts"
+    "balances": "tsx scripts/balances.ts",
+    "control": "pnpm --filter @qorax/control dev",
+    "dev": "pnpm --parallel --filter @qorax/gateway --filter @qorax/control --filter @qorax/web run dev"
   },
   "dependencies": {
     "@qorax/core": "workspace:*",
