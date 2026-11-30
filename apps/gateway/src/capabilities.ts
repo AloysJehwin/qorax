@@ -27,6 +27,14 @@ export const CAPABILITIES: CapabilityManifest[] = [
     priceUqor: "250000",
     destinations: ["docs-provider"],
   },
+  {
+    id: "model.claude",
+    version: "1.0.0",
+    title: "Claude reasoning (Opus 5.5)",
+    description: "One model turn for the agent's planner, made with the gateway's API key.",
+    priceUqor: "100000",
+    destinations: ["api.anthropic.com"],
+  },
 ];
 
 export const capabilityById = (id: string): CapabilityManifest | undefined => CAPABILITIES.find((c) => c.id === id);

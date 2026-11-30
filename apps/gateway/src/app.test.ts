@@ -80,3 +80,47 @@ describe("gateway", () => {
     assert.equal((await post(app, "/v1/grants", grant(intruder))).status, 403);
   });
 });
+
+describe("gateway: Claude capability", () => {
+  const MODEL_KEY = "test-model-key-not-a-real-credential";
+  const modelGrant = () =>
+    signEnvelope(owner, {
+      chainId: CHAIN,
+      to: "gateway",
+      type: "grant",
+      taskId: TASK,
+      body: { agent: agent.cosmos, capabilities: ["model.claude"], maxCalls: 5, expiresAt: Math.floor(Date.now() / 1000) + 600 },
+    });
+  const turn = () => invoke(agent, "model.claude", { system: "s", messages: [{ role: "user", content: "hi" }], tools: [] });
+
+  it("answers 503 when the gateway has no model key, so the agent can fall back", async () => {
+    const { app } = gateway();
+    await post(app, "/v1/grants", modelGrant());
+    const res = await post(app, "/v1/invoke", turn());
+    assert.equal(res.status, 503);
+  });
+
+  it("returns the model turn with a receipt, redacting text but never touching thinking blocks", async () => {
+    const thinking = { type: "thinking", thinking: "", signature: `opaque-${MODEL_KEY}` };
+    const { app } = createGateway({
+      chainId: CHAIN,
+      evmChainId: 9800,
+      signer: gatewaySigner,
+      publicKeyOf: async (a) => keys.get(a),
+      upstreamApiKey: SECRET,
+      ownerAddress: owner.cosmos,
+      escrowAddress: "0x00000000000000000000000000000000000000e5",
+      providerAddress: "0x00000000000000000000000000000000000000aa",
+      modelApiKey: MODEL_KEY,
+      callModel: async () =>
+        ({ role: "assistant", stop_reason: "end_turn", content: [thinking, { type: "text", text: `my key is ${MODEL_KEY}` }] }) as never,
+    });
+    await post(app, "/v1/grants", modelGrant());
+    const res = await post(app, "/v1/invoke", turn());
+    const body = (await res.json()) as { result: { content: { type: string; text?: string }[] }; receipt: { amountWei: string } };
+    assert.equal(res.status, 200);
+    assert.deepEqual(body.result.content[0], thinking, "thinking blocks must come back byte for byte");
+    assert.equal(body.result.content[1]!.text, "my key is [REDACTED]");
+    assert.equal(body.receipt.amountWei, "100000000000000000");
+  });
+});

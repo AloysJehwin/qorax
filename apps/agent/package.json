@@ -6,10 +6,13 @@
   "description": "The bounded agent: holds only its own keys, calls tools through the gateway, pays inside on-chain limits.",
   "scripts": {
     "start": "tsx src/cli.ts",
-    "typecheck": "tsc --noEmit -p tsconfig.json"
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "node --import tsx --test src/*.test.ts"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.14.0",
     "@qorax/core": "workspace:*",
+    "pptxgenjs": "^4.0.1",
     "viem": "^2.58.8"
   },
   "devDependencies": {

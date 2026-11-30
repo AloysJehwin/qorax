@@ -73,7 +73,7 @@ const commands: Record<string, (args: string[]) => Promise<void>> = {
       to: "gateway",
       type: "grant",
       taskId,
-      body: { agent: agentQor, capabilities: ["research.competitors", "docs.outline"], maxCalls: 10, expiresAt: Number(expiresAt) },
+      body: { agent: agentQor, capabilities: ["research.competitors", "docs.outline", "model.claude"], maxCalls: 20, expiresAt: Number(expiresAt) },
     });
     const res = await fetch(`${need("GATEWAY_URL")}/v1/grants`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(grant) });
     console.log(res.ok ? "gateway grant registered (signed ML-DSA-87)" : `gateway refused the grant: ${await res.text()}`);

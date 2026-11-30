@@ -50,3 +50,21 @@ export function sanitize<T>(value: T, secrets: string[]): SanitizeResult<T> {
 
   return { value: walk(value) as T, redactions };
 }
+
+/**
+ * Sanitize a model message for the agent, leaving thinking blocks byte-for-byte intact:
+ * the API requires them passed back unchanged, and they never carry provider credentials.
+ */
+export function sanitizeModelMessage<T extends { content?: unknown }>(message: T, secrets: string[]): SanitizeResult<T> {
+  if (!Array.isArray(message.content)) return sanitize(message, secrets);
+  let redactions = 0;
+  const content = message.content.map((block: { type?: string }) => {
+    if (block?.type === "thinking" || block?.type === "redacted_thinking") return block;
+    const r = sanitize(block, secrets);
+    redactions += r.redactions;
+    return r.value;
+  });
+  const { content: _drop, ...rest } = message;
+  const head = sanitize(rest, secrets);
+  return { value: { ...(head.value as object), content } as unknown as T, redactions: redactions + head.redactions };
+}

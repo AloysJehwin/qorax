@@ -21,6 +21,7 @@ flowchart LR
     O -- link key + spending rules --> SA[Owner smart account<br/>x/abstractaccount]
     A[Agent<br/>own keys only] -- signed invoke --> G[Gateway<br/>holds API keys]
     G -- API key --> P[Paid tool provider]
+    G -- model key --> C[Claude Opus 5.5]
     G -- result + ML-DSA-87 receipt --> A
     A -- charge, inside its scoped window --> E
     E -- pqcVerify receipt --> E
@@ -99,8 +100,10 @@ The full owner and agent flow is in [docs/architecture.md](docs/architecture.md#
 | Scoped windows | **On testnet**: owner window and the agent's own window, both limited to TaskEscrow |
 | Owner grant and agent calls through the gateway | **On testnet**: ML-DSA-87 envelopes verified against keys registered on chain |
 | Agent spending-key link | **On testnet** ([link tx](https://explore.qore.network/tx/946FBFCB029AAF2DE3394186FCE521283F745700B4D3AD751F40F11307F2EF64)): send only, 1 QOR per payment, 3 QOR per day |
+| Agent run: plan, tool calls, settlement, deck (`pnpm agent run`) | **On testnet** with the scripted plan: 2 receipts settled per run (~258k gas each), `.pptx` and report written |
+| Claude planner (Opus 5.5 through the gateway's `model.claude` capability) | Implemented and unit-tested; not yet run live (needs `ANTHROPIC_API_KEY` in `apps/gateway/.env`) |
 | Agent payments under those limits (`pnpm agent pay`) | Written; not yet run on testnet |
-| Real upstream API, LLM planner, deliverable generation, web wiring | Not built yet |
+| Real upstream API, web wiring | Not built yet |
 
 ## Credits
 

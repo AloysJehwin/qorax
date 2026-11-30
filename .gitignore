@@ -16,3 +16,6 @@ broadcast/
 
 # Agent receipts (local)
 .receipts/
+
+# Agent deliverables (local)
+apps/agent/out/

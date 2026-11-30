@@ -75,10 +75,18 @@ pnpm agent link-proof
 pnpm task link '<proof>' 1 3 24
 ```
 
-**The agent works:**
+**The agent works.** `run` plans the task, calls tools through the gateway, settles every receipt in TaskEscrow, and writes `presentation.pptx` and `report.md` to `apps/agent/out/<task>/`:
 
 ```bash
 pnpm agent window
+pnpm agent run "Research the pricing of my competitors Acme, Globex and Initech, and prepare a short presentation."
+```
+
+With `ANTHROPIC_API_KEY` set in `apps/gateway/.env`, Claude Opus 5.5 plans the run. The model is itself a gateway capability (`model.claude`), so the agent never holds the model key, and every model turn is metered and settled like a tool call. Without a key, the agent uses a fixed research → outline plan.
+
+Single steps, for debugging:
+
+```bash
 pnpm agent invoke research.competitors '{"competitors":["Acme","Globex"]}'
 pnpm agent settle apps/agent/.receipts/<id>.json
 ```

@@ -16,7 +16,9 @@ import {
 import { AuditLog } from "./audit.ts";
 import { CAPABILITIES, capabilityById } from "./capabilities.ts";
 import { ProviderAuthError, callProvider } from "./provider.ts";
-import { sanitize } from "./sanitize.ts";
+import type { CallModel, ModelRequest } from "./model.ts";
+import { ModelUnavailableError } from "./model.ts";
+import { sanitize, sanitizeModelMessage } from "./sanitize.ts";
 
 /** What the owner allows one agent to do through the gateway for one task. */
 export interface GrantBody {
@@ -52,6 +54,10 @@ export interface GatewayDeps {
   /** Receipts are signed only when both are set. */
   escrowAddress?: Address;
   providerAddress?: Address;
+  /** Claude, called with the gateway's own key; absent when the gateway has none. */
+  callModel?: CallModel;
+  /** Redacted from every response, like the upstream key. */
+  modelApiKey?: string;
   now?: () => number;
   audit?: AuditLog;
 }
@@ -121,7 +127,7 @@ export function createGateway(deps: GatewayDeps) {
   // The agent calls a tool. The gateway checks identity and grant, then uses ITS key upstream.
   app.post("/v1/invoke", async (c) => {
     const env = (await c.req.json()) as Envelope<InvokeBody>;
-    const deny = (status: 401 | 403 | 404 | 502, reason: string) => {
+    const deny = (status: 401 | 403 | 404 | 502 | 503, reason: string) => {
       audit.record({ kind: "blocked", taskId: env?.taskId, actor: env?.from, message: `invoke blocked: ${reason}`, data: { capability: env?.body?.capability } });
       return c.json({ ok: false, reason }, status);
     };
@@ -137,17 +143,26 @@ export function createGateway(deps: GatewayDeps) {
     if (!grant.capabilities.includes(cap.id)) return deny(403, `capability "${cap.id}" is not in the grant`);
     if (grant.calls >= grant.maxCalls) return deny(403, "call limit reached");
 
+    const isModel = cap.id === "model.claude";
+    if (isModel && !deps.callModel) return deny(503, "model provider not configured on the gateway");
+
     let raw: unknown;
     try {
-      raw = await callProvider({ capability: cap.id, input: env.body.input ?? {} }, deps.upstreamApiKey, deps.upstreamApiKey);
+      raw = isModel
+        ? await deps.callModel!(env.body.input as unknown as ModelRequest)
+        : await callProvider({ capability: cap.id, input: env.body.input ?? {} }, deps.upstreamApiKey, deps.upstreamApiKey);
     } catch (e) {
-      const reason = e instanceof ProviderAuthError ? "upstream authentication failed" : "upstream error";
+      if (e instanceof ModelUnavailableError) return deny(503, e.message);
+      const reason = e instanceof ProviderAuthError ? "upstream authentication failed" : isModel ? (e as Error).message : "upstream error";
       audit.record({ kind: "error", taskId: env.taskId, actor: env.from, message: reason });
       return c.json({ ok: false, reason }, 502);
     }
     grant.calls++;
 
-    const { value: result, redactions } = sanitize(raw, [deps.upstreamApiKey]);
+    const secrets = [deps.upstreamApiKey, ...(deps.modelApiKey ? [deps.modelApiKey] : [])];
+    const { value: result, redactions } = isModel
+      ? sanitizeModelMessage(raw as { content?: unknown }, secrets)
+      : sanitize(raw, secrets);
     if (redactions > 0) {
       audit.record({ kind: "redacted", taskId: env.taskId, actor: env.from, message: `removed ${redactions} credential(s) from the ${cap.id} response`, data: { capability: cap.id, redactions } });
     }
