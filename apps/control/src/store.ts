@@ -17,6 +17,8 @@ export interface Settlement {
   url?: string;
   gasUsed?: string;
   reason?: string;
+  /** Which team member made the call (lead, research, analysis, presentation). */
+  role?: string;
 }
 
 export interface TaskRecord {
@@ -39,6 +41,33 @@ export interface TaskRecord {
   closeUrl?: string;
   settlements: Settlement[];
   deliverables?: { dir: string; mode: string; deckTitle: string; slides: number };
+  /** Sealed delivery: one token per file, minted to the owner (apps/agent/src/anchor.ts). */
+  anchored?: DeliveredToken[];
+  /** The task's root grant in PolicyManager and the recordGrant transaction. */
+  policyGrant?: string;
+  grantUrl?: string;
+  /** The uploaded spreadsheet: metadata only, never its contents. */
+  spreadsheet?: { name: string; bytes: number; sha256: string };
+  /** The agent team as Mission Control draws it (apps/agent/src/team.ts TeamState). */
+  team?: TeamSnapshot;
+}
+
+/** apps/agent/src/team.ts TeamState, kept opaque here (the console reads it). */
+export type TeamSnapshot = Record<string, unknown> & { agents: unknown[]; blocked: unknown[] };
+
+export interface DeliveredToken {
+  name: string;
+  tokenId: string;
+  contentHash: string;
+  sealedHash: string;
+  uri: string;
+  txHash: string;
+  explorer: string;
+  registry: string;
+  storage: "chain" | "store";
+  dataUrl?: string;
+  sealedBytes: number;
+  plainBytes: number;
 }
 
 /** Task history in memory, mirrored to a JSON file so a restart keeps it. */

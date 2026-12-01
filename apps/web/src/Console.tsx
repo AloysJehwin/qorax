@@ -1,11 +1,18 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
-import { accessCode, api, qor, qorFromWei, short, type Status, type Task } from "./api.ts";
+import { accessCode, api, qor, qorFromWei, short, type SpreadsheetUpload as NewTaskSheet, type Status, type Task } from "./api.ts";
+import { AgentGraph } from "./AgentGraph.tsx";
+import { Deliverables } from "./Deliverable.tsx";
+import { Market } from "./Market.tsx";
+import { Developers } from "./Developers.tsx";
+import { Security } from "./Security.tsx";
 import { base64ToBlob, hostedTasks, saveFile } from "./hostedTasks.ts";
+import { SpreadsheetField } from "./Spreadsheet.tsx";
 import { PROOFS } from "./recorded.ts";
+import { Studio } from "./Studio.tsx";
 
 const qorBal = (b: string) => `${Number.parseFloat(b).toFixed(2)} QOR`;
 
-type Tab = "new" | "mission" | "wallet" | "proof";
+type Tab = "new" | "mission" | "market" | "studio" | "wallet" | "proof" | "security" | "developers";
 
 const EXAMPLE_GOAL =
   "Research the pricing of my competitors Notion, Asana and ClickUp, and prepare a short presentation recommending how to price our product.";
@@ -57,8 +64,12 @@ export function Console({ initial }: { initial: Status }) {
           [
             ["new", "New task"],
             ["mission", `Mission Control${active ? " ●" : ""}`],
+            ["market", "Explore"],
             ["wallet", "Wallet & limits"],
             ["proof", "Proof"],
+            ["studio", "Studio"],
+            ["security", "Security Center"],
+            ["developers", "Developers"],
           ] as const
         ).map(([id, label]) => (
           <button key={id} className={tab === id ? "tab on" : "tab"} onClick={() => setTab(id)} aria-current={tab === id}>
@@ -84,8 +95,12 @@ export function Console({ initial }: { initial: Status }) {
       {tab === "mission" && (
         <Mission tasks={tasks} selected={selected ?? tasks[0]?.id} hosted={hosted} onSelect={setSelected} onChange={refreshTasks} />
       )}
+      {tab === "market" && <Market />}
       {tab === "wallet" && <Wallet status={status} onChange={refreshStatus} />}
       {tab === "proof" && <ProofView status={status} tasks={tasks} />}
+      {tab === "studio" && <Studio hosted={hosted} tasks={tasks} />}
+      {tab === "security" && <Security status={status} hosted={hosted} onChange={refreshStatus} />}
+      {tab === "developers" && <Developers status={status} hosted={hosted} />}
     </div>
   );
 }
@@ -127,6 +142,7 @@ function NewTask({ status, busy, hosted, onStarted }: { status: Status; busy: bo
   const caps = status.gateway.capabilities;
   const [goal, setGoal] = useState(EXAMPLE_GOAL);
   const [competitors, setCompetitors] = useState("");
+  const [sheet, setSheet] = useState<NewTaskSheet>();
   const [chosen, setChosen] = useState<string[]>(() => caps.filter((c) => c.id !== "model.claude" || status.gateway.model).map((c) => c.id));
   const [budget, setBudget] = useState("3");
   const [perCall, setPerCall] = useState("1");
@@ -156,6 +172,7 @@ function NewTask({ status, busy, hosted, onStarted }: { status: Status; busy: bo
         hours,
         maxCalls,
         ...(names.length ? { competitors: names } : {}),
+        ...(sheet ? { spreadsheet: { name: sheet.name, base64: sheet.base64 } } : {}),
       };
       if (hosted) {
         // The run happens inside this request; follow it as it streams.
@@ -194,6 +211,7 @@ function NewTask({ status, busy, hosted, onStarted }: { status: Status; busy: bo
           <span>Competitors (optional, comma separated)</span>
           <input value={competitors} onChange={(e) => setCompetitors(e.target.value)} placeholder="Notion, Asana, ClickUp" />
         </label>
+        <SpreadsheetField value={sheet} onChange={(s) => (setSheet(s), s && caps.some((c) => c.id === "data.analyze") && setChosen((c) => (c.includes("data.analyze") ? c : [...c, "data.analyze"])))} />
 
         <fieldset className="field">
           <legend>Services the agent may use</legend>
@@ -276,7 +294,7 @@ function NewTask({ status, busy, hosted, onStarted }: { status: Status; busy: bo
             <span className="enforcer">TaskEscrow allowlist</span>
           </li>
           <li>
-            <span>Reach only the TaskEscrow contract on chain</span>
+            <span>Reach only TaskEscrow and PolicyManager on chain</span>
             <span className="enforcer">agent's scoped EVM window</span>
           </li>
         </ul>
@@ -285,13 +303,13 @@ function NewTask({ status, busy, hosted, onStarted }: { status: Status; busy: bo
           <li>Read raw API keys or your recovery phrase</li>
           <li>Use any service you did not tick</li>
           <li>Act after {hours < 1 ? "30 minutes" : `${hours} hour${hours > 1 ? "s" : ""}`}</li>
-          <li>Grant itself more permissions</li>
+          <li>Give itself or its sub-agents more than you granted</li>
         </ul>
         <h3>When you approve</h3>
         <ol className="how">
-          <li>Your wallet opens a window that can only reach TaskEscrow, capped at the budget plus fees.</li>
+          <li>Your wallet opens a window that can only reach TaskEscrow and PolicyManager, capped at the budget plus fees.</li>
           <li>The budget is deposited in TaskEscrow on chain.</li>
-          <li>The gateway receives your grant, signed with your ML-DSA-87 key.</li>
+          <li>Your grant is recorded in PolicyManager on chain and sent to the gateway, signed with your ML-DSA-87 key.</li>
           <li>The agent runs as its own process, with only its own keys.</li>
           <li>Each paid call settles on chain only if pqcVerify accepts the gateway's receipt.</li>
         </ol>
@@ -415,7 +433,7 @@ function TaskDetail({ task, hosted, onChange }: { task: Task; hosted: boolean; o
                   Download report
                 </button>
               </>
-            ) : (
+            ) : task.anchored?.length ? null : (
               <span className="muted">The files were delivered to the browser that ran this task.</span>
             )
           ) : (
@@ -433,6 +451,9 @@ function TaskDetail({ task, hosted, onChange }: { task: Task; hosted: boolean; o
           </span>
         </div>
       )}
+
+      {task.anchored?.length ? <Deliverables tokens={task.anchored} hosted={hosted} /> : null}
+      {task.team ? <AgentGraph team={task.team} /> : null}
 
       {task.error && <p className="banner bad">{task.error}</p>}
       {error && <p className="banner bad">{error}</p>}

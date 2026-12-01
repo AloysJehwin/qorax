@@ -1,8 +1,8 @@
 import { randomBytes } from "node:crypto";
 import { ed25519 } from "@noble/curves/ed25519";
 import {
+  EXECUTION_FAILED_EVENT,
   buildPhantomExecuteCosmos,
-  decodeAuthenticatorExecutions,
   fetchAuthNonce,
   fetchAuthenticators,
   fetchSpendingRules,
@@ -156,11 +156,21 @@ export async function agentPay(
   }
   if (res.code !== 0) return { ok: false, txHash: res.transactionHash, reason: `code ${res.code}: ${res.rawLog ?? ""}` };
   const tx = await waitForTx(net, res.transactionHash);
-  const results = decodeAuthenticatorExecutions(
-    { msgResponses: [], events: (tx?.events ?? []) } as unknown as Parameters<typeof decodeAuthenticatorExecutions>[0],
-    [msg],
-  );
-  const failed = results.find((x) => !x.success);
-  if (failed) return { ok: false, txHash: res.transactionHash, reason: failed.reason || failed.vmError || "execution failed" };
+  if (!tx) return { ok: false, txHash: res.transactionHash, reason: "the transaction was not indexed in time: check the explorer before retrying" };
+  // decodeAuthenticatorExecutions needs the msg responses, which the REST lookup does not return;
+  // without them it reported every refused payment as paid. The refusal is in the events.
+  const refused = executionRefusal(tx.events);
+  if (refused) return { ok: false, txHash: res.transactionHash, reason: refused };
   return { ok: true, txHash: res.transactionHash };
+}
+
+/**
+ * Why the chain refused an abstract-account execution, read from the transaction's events.
+ * A refused payment is still a code-0 transaction (the relayer pays the fee), so code 0
+ * alone does not mean the payment happened.
+ */
+export function executionRefusal(events: { type: string; attributes: { key: string; value: string }[] }[]): string | undefined {
+  const failed = events.find((e) => e.type === EXECUTION_FAILED_EVENT);
+  if (!failed) return undefined;
+  return failed.attributes.find((a) => a.key === "reason")?.value || "execution failed";
 }

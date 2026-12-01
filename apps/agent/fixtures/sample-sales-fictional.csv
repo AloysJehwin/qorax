@@ -1,0 +1,82 @@
+deal_id,month,region,plan,channel,seats,price_per_seat_usd,revenue_usd
+LN-0001,2026-01,EMEA,Starter,self-serve,42,8.00,336.00
+LN-0002,2026-01,EMEA,Team,sales,29,13.10,379.90
+LN-0003,2026-01,EMEA,Business,sales,11,22.73,250.03
+LN-0004,2026-01,North America,Starter,self-serve,63,8.00,504.00
+LN-0005,2026-01,North America,Team,self-serve,42,14.00,588.00
+LN-0006,2026-01,North America,Business,sales,15,21.64,324.60
+LN-0007,2026-01,APAC,Starter,sales,21,7.31,153.51
+LN-0008,2026-01,APAC,Team,self-serve,19,14.00,266.00
+LN-0009,2026-01,APAC,Business,sales,7,21.94,153.58
+LN-0010,2026-02,EMEA,Starter,self-serve,41,8.00,328.00
+LN-0011,2026-02,EMEA,Team,self-serve,25,14.00,350.00
+LN-0012,2026-02,EMEA,Business,sales,11,21.24,233.64
+LN-0013,2026-02,North America,Starter,self-serve,65,8.00,520.00
+LN-0014,2026-02,North America,Team,sales,34,11.99,407.66
+LN-0015,2026-02,North America,Business,sales,18,22.20,399.60
+LN-0016,2026-02,APAC,Starter,self-serve,25,8.00,200.00
+LN-0017,2026-02,APAC,Team,self-serve,20,14.00,280.00
+LN-0018,2026-02,APAC,Business,sales,8,20.69,165.52
+LN-0019,2026-03,EMEA,Starter,self-serve,39,8.00,312.00
+LN-0020,2026-03,EMEA,Team,self-serve,32,14.00,448.00
+LN-0021,2026-03,EMEA,Business,sales,15,22.10,331.50
+LN-0022,2026-03,North America,Starter,self-serve,68,8.00,544.00
+LN-0023,2026-03,North America,Team,self-serve,35,14.00,490.00
+LN-0024,2026-03,North America,Business,sales,17,21.28,361.76
+LN-0025,2026-03,APAC,Starter,self-serve,32,8.00,256.00
+LN-0026,2026-03,APAC,Team,sales,18,12.01,216.18
+LN-0027,2026-03,APAC,Business,sales,10,22.75,227.50
+LN-0028,2026-04,EMEA,Starter,self-serve,46,8.00,368.00
+LN-0029,2026-04,EMEA,Team,self-serve,37,14.00,518.00
+LN-0030,2026-04,EMEA,Business,sales,18,21.72,390.96
+LN-0031,2026-04,North America,Starter,sales,64,7.30,467.20
+LN-0032,2026-04,North America,Team,sales,45,12.50,562.50
+LN-0033,2026-04,North America,Business,sales,18,21.09,379.62
+LN-0034,2026-04,APAC,Starter,self-serve,24,8.00,192.00
+LN-0035,2026-04,APAC,Team,sales,17,11.96,203.32
+LN-0036,2026-04,APAC,Business,sales,7,21.12,147.84
+LN-0037,2026-05,EMEA,Starter,self-serve,48,8.00,384.00
+LN-0038,2026-05,EMEA,Team,self-serve,33,14.00,462.00
+LN-0039,2026-05,EMEA,Business,sales,18,21.49,386.82
+LN-0040,2026-05,North America,Starter,self-serve,57,8.00,456.00
+LN-0041,2026-05,North America,Team,self-serve,50,14.00,700.00
+LN-0042,2026-05,North America,Business,sales,23,20.76,477.48
+LN-0043,2026-05,APAC,Starter,self-serve,26,8.00,208.00
+LN-0044,2026-05,APAC,Team,sales,17,13.30,226.10
+LN-0045,2026-05,APAC,Business,sales,11,22.55,248.05
+LN-0046,2026-06,EMEA,Starter,self-serve,56,8.00,448.00
+LN-0047,2026-06,EMEA,Team,self-serve,41,14.00,574.00
+LN-0048,2026-06,EMEA,Business,sales,14,21.24,297.36
+LN-0049,2026-06,North America,Starter,self-serve,77,8.00,616.00
+LN-0050,2026-06,North America,Team,self-serve,49,14.00,686.00
+LN-0051,2026-06,North America,Business,sales,17,21.79,370.43
+LN-0052,2026-06,APAC,Starter,self-serve,33,8.00,264.00
+LN-0053,2026-06,APAC,Team,sales,19,12.59,239.21
+LN-0054,2026-06,APAC,Business,sales,11,20.62,226.82
+LN-0055,2026-07,EMEA,Starter,self-serve,50,8.00,400.00
+LN-0056,2026-07,EMEA,Team,self-serve,35,14.00,490.00
+LN-0057,2026-07,EMEA,Business,sales,19,21.67,411.73
+LN-0058,2026-07,North America,Starter,self-serve,66,8.00,528.00
+LN-0059,2026-07,North America,Team,self-serve,48,14.00,672.00
+LN-0060,2026-07,North America,Business,sales,24,21.83,523.92
+LN-0061,2026-07,APAC,Starter,self-serve,39,8.00,312.00
+LN-0062,2026-07,APAC,Team,sales,19,12.63,239.97
+LN-0063,2026-07,APAC,Business,sales,10,21.09,210.90
+LN-0064,2026-08,EMEA,Starter,self-serve,69,8.00,552.00
+LN-0065,2026-08,EMEA,Team,self-serve,38,14.00,532.00
+LN-0066,2026-08,EMEA,Business,sales,16,21.14,338.24
+LN-0067,2026-08,North America,Starter,self-serve,73,8.00,584.00
+LN-0068,2026-08,North America,Team,self-serve,50,14.00,700.00
+LN-0069,2026-08,North America,Business,sales,24,22.52,540.48
+LN-0070,2026-08,APAC,Starter,self-serve,36,8.00,288.00
+LN-0071,2026-08,APAC,Team,sales,19,12.21,231.99
+LN-0072,2026-08,APAC,Business,sales,9,21.85,196.65
+LN-0073,2026-09,EMEA,Starter,self-serve,74,8.00,592.00
+LN-0074,2026-09,EMEA,Team,self-serve,32,14.00,448.00
+LN-0075,2026-09,EMEA,Business,sales,20,20.51,410.20
+LN-0076,2026-09,North America,Starter,sales,68,7.04,478.72
+LN-0077,2026-09,North America,Team,self-serve,58,14.00,812.00
+LN-0078,2026-09,North America,Business,sales,23,20.61,474.03
+LN-0079,2026-09,APAC,Starter,self-serve,30,8.00,240.00
+LN-0080,2026-09,APAC,Team,self-serve,24,14.00,336.00
+LN-0081,2026-09,APAC,Business,sales,10,20.56,205.60

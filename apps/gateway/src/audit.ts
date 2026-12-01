@@ -1,6 +1,7 @@
 import { EventEmitter } from "node:events";
 
-export type AuditKind = "grant" | "invoke" | "blocked" | "redacted" | "receipt" | "error";
+/** credential: the vault released or refused a provider key (never its value). payment: an x402 payment was accepted. factory: Agent Factory signing and sandboxed runs. delegation: a child agent was admitted under its on-chain child grant. */
+export type AuditKind = "grant" | "invoke" | "blocked" | "redacted" | "receipt" | "error" | "credential" | "payment" | "factory" | "delegation";
 
 export interface AuditEvent {
   id: number;

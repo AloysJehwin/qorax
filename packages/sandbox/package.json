@@ -1,0 +1,25 @@
+{
+  "name": "@qorax/sandbox",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Isolated runtime: one fresh, network-less sandbox per run (Vercel Sandbox microVM or hardened local Docker), plus the data.analyze capability.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "node --import tsx --test src/*.test.ts",
+    "build-image": "docker build -t qorax-sandbox-python .",
+    "evidence": "node --import tsx scripts/evidence.ts",
+    "demo": "node --import tsx scripts/smoke.ts"
+  },
+  "dependencies": {
+    "@vercel/sandbox": "4.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.4",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.3"
+  }
+}

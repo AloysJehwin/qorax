@@ -1,0 +1,26 @@
+{
+  "name": "@qorax/rollup",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "QoreAgent payment rollup: task charges as qledger-v1 transfers, batched and settled on QoreChain, with an independent watchtower.",
+  "exports": { ".": "./src/index.ts" },
+  "scripts": {
+    "start": "tsx src/cli.ts",
+    "bench": "tsx src/bench.ts",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "node --import tsx --test --test-timeout=180000 --test-force-exit src/*.test.ts"
+  },
+  "dependencies": {
+    "@cosmjs/stargate": "^0.39.0",
+    "@qorax/core": "workspace:*",
+    "@qorechain/rdk": "0.9.0",
+    "@qorechain/sdk": "0.14.0",
+    "viem": "^2.58.8"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.4",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.3"
+  }
+}

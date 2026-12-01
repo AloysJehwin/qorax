@@ -1,0 +1,23 @@
+{
+  "name": "@qorax/vault",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Credential vault: provider secrets sealed with ML-KEM-1024 + X25519 (QoreSeal), released only to a scoped broker call.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "vault": "tsx src/cli.ts",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "node --import tsx --test src/*.test.ts"
+  },
+  "dependencies": {
+    "@qorechain/qoreseal": "0.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.4",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.3"
+  }
+}

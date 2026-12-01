@@ -1,0 +1,27 @@
+{
+  "name": "@qorax/mcp",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Qore Connect: the Qorax MCP server. Models propose tasks; only the owner's signed approval lets one run.",
+  "exports": { ".": "./src/index.ts" },
+  "scripts": {
+    "start": "tsx src/stdio.ts",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "node --import tsx --test src/*.test.ts"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "@qorax/core": "workspace:*",
+    "@qorax/store": "workspace:*",
+    "@qorechain/sdk": "0.14.0",
+    "hono": "^4.13.23",
+    "viem": "^2.58.8",
+    "zod": "^4.1.12"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.4",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.3"
+  }
+}

@@ -1,6 +1,7 @@
 /**
  * Live competitor pricing research through Tavily (https://docs.tavily.com). Only the
- * gateway holds TAVILY_API_KEY; agents get the findings, never the key.
+ * gateway holds the Tavily key (in its vault); agents get the findings, never the key.
+ * Every request goes through the egress guard (researchFetch): api.tavily.com only.
  *
  * Prices are pulled from the search results' text with a pattern for monthly amounts.
  * The company's own website is asked for first (Tavily `include_domains`, prefer mode)
@@ -10,7 +11,14 @@
  * as such instead of guessed.
  */
 
+import { capability } from "./capabilities.ts";
+import { guardedFetcher, type EgressOptions } from "./egress.ts";
+
 export const TAVILY_SEARCH_URL = "https://api.tavily.com/search";
+
+/** Tavily answers can carry full page text: up to 8 MB, 25 s, and only research.competitors' hosts. */
+export const researchFetch = (egress: EgressOptions = {}): typeof fetch =>
+  guardedFetcher(capability("research.competitors"), { maxBytes: 8 * 1024 * 1024, timeoutMs: 25_000, ...egress });
 
 export class ProviderAuthError extends Error {}
 export class ProviderLimitError extends Error {}
@@ -160,7 +168,7 @@ export async function tavilySearch(
   apiKey: string,
   query: string,
   opts: { onlyDomains?: string[]; rawContent?: boolean } = {},
-  fetchImpl: typeof fetch = fetch,
+  fetchImpl: typeof fetch = researchFetch(),
 ): Promise<TavilyResponse> {
   const res = await fetchImpl(TAVILY_SEARCH_URL, {
     method: "POST",
@@ -253,7 +261,7 @@ async function researchOne(name: string, others: string[], apiKey: string, fetch
   };
 }
 
-export async function researchCompetitors(names: string[], apiKey: string, fetchImpl: typeof fetch = fetch): Promise<ResearchResult> {
+export async function researchCompetitors(names: string[], apiKey: string, fetchImpl: typeof fetch = researchFetch()): Promise<ResearchResult> {
   const list = names.slice(0, 5);
   const competitors = await Promise.all(list.map((n) => researchOne(n, list, apiKey, fetchImpl)));
   return {

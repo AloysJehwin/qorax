@@ -1,0 +1,28 @@
+{
+  "name": "@qorax/factory",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Agent Factory: propose, generate, quarantine-test, review, sign and publish pure-compute capabilities and workflow skills; the gateway's executor for them.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./testkit": "./src/testkit.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "node --import tsx --test src/*.test.ts"
+  },
+  "dependencies": {
+    "@qorax/core": "workspace:*",
+    "@qorax/sandbox": "workspace:*",
+    "@qorax/store": "workspace:*",
+    "hono": "^4.13.23",
+    "viem": "^2.58.8"
+  },
+  "devDependencies": {
+    "@qorechain/sdk": "0.14.0",
+    "@types/node": "^24.19.4",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.3"
+  }
+}

@@ -1,130 +1,172 @@
 # Qorax
 
-**Agents own permissions, not secrets.** Qorax lets an AI agent do paid work for you on QoreChain without ever holding your keys, a provider's API key, or unbounded spending power. Every limit is enforced by the chain or by the gateway, never by the model's promise to behave.
+**Agents own permissions, not secrets.** Qorax lets AI agents do paid work for you on QoreChain without ever holding your keys, a provider's API key, or unbounded spending power. Every limit is enforced by the chain, the gateway or an isolated runtime, never by the model's promise to behave.
 
-Built for QoreChain *Build Before Q-Day*, category **Post-Quantum AI Agents**.
+Built for QoreChain *Build Before Q-Day*, category **Post-Quantum AI Agents**, as an implementation of the QoreOS blueprint: secretless execution, post-quantum authorization, an x402 agent registry, sealed on-chain deliverables, an Agent Factory and an independent Sentinel.
 
-**Live console:** [qorax-navy.vercel.app](https://qorax-navy.vercel.app). It runs real tasks on the QoreChain testnet: pick the services, set the budget and limits, approve, and watch the agent research, pay on chain and deliver the deck. Viewing is open; starting tasks or changing limits needs the access code given in the submission, so the demo wallet's test funds can't be drained.
+**Live console:** [qorax-navy.vercel.app](https://qorax-navy.vercel.app). It runs real tasks on the QoreChain testnet. Viewing is open; starting tasks or changing limits needs the access code given in the submission, so the demo wallet's test funds can't be drained.
 
 | Track requirement | Where Qorax meets it |
 |---|---|
-| Scoped EVM window | The agent opens its **own** window, limited to the TaskEscrow contract (`pnpm agent window`) |
-| Transaction, value, duration and target limits | Window bounds: max txs, max value (incl. fees), block lifetime, `allowedTargets` |
-| Smart-account spending rules | The owner links the agent's ed25519 key with per-payment, per-day, denom and expiry limits (`pnpm task link`) |
-| Authenticated messaging | Every owner→gateway and agent→gateway message is an ML-DSA-87 envelope, checked against the sender's key **registered on chain**, with nonce, expiry, chain id and recipient |
-| `pqcVerify` | TaskEscrow pays a provider only against a gateway receipt verified on chain by the `pqcVerify` precompile |
+| Scoped EVM windows | Owner and agent each open their own window, limited to the contracts they need (`allowedTargets`, max txs, max value, block lifetime) |
+| Enforceable spending policies | TaskEscrow budgets and per-call caps; PolicyManager grants whose child grants can never exceed the parent; the agent's smart-account spending link (1 QOR per payment, 3 QOR per day) |
+| Authenticated agent messaging | Every owner→gateway, agent→gateway and child-agent message is an ML-DSA-87 envelope, checked against a key registered on chain (or committed in an on-chain child grant), with nonce, expiry, chain id and recipient |
+| `pqcVerify` on chain | TaskEscrow pays only against gateway receipts verified by `pqcVerify`; the registries verify provider manifests, identity consent and deliverable signatures the same way |
+| A real agent workflow | A lead agent delegates to research, analysis and presentation agents; research is live web search, analysis runs your spreadsheet in a sandbox, and the deck is minted to your wallet |
 
 ## How it works
 
 ```mermaid
 flowchart LR
-    O[Owner<br/>QoreX dev wallet] -- signed grant --> G
-    O -- deposit budget --> E[TaskEscrow<br/>EVM contract]
-    O -- link key + spending rules --> SA[Owner smart account<br/>x/abstractaccount]
-    A[Agent<br/>own keys only] -- signed invoke --> G[Gateway<br/>holds API keys]
-    G -- API key --> P[Paid tool provider]
-    G -- model key --> C[Claude Opus 5.5]
-    G -- result + ML-DSA-87 receipt --> A
-    A -- charge, inside its scoped window --> E
-    E -- pqcVerify receipt --> E
-    E -- pays approved provider --> P
-    A -- payment inside spending rules --> SA
+    O[Owner<br/>QoreX wallet] -- deposit budget --> E[TaskEscrow]
+    O -- task grant --> PM[PolicyManager]
+    O -- signed grant --> G
+    L[Lead agent] -- child grants --> PM
+    L --> R[Research agent] & A[Analysis agent] & P[Presentation agent]
+    R & A & P -- signed calls --> G[Gateway<br/>vault, egress guard]
+    G -- sealed credential --> T[Tavily, Claude]
+    G -- spreadsheet --> S[Sandbox<br/>no network]
+    CR[CapabilityRegistry<br/>x402 terms] -. discover, 402, pay .-> G
+    G -- ML-DSA-87 receipt --> L
+    L -- settle, pqcVerify --> E
+    L -- sealed deck + report --> D[DeliverableRegistry<br/>ERC-721 to owner]
+    SN[Sentinel] -. reads chain only .-> E & PM & CR & D
 ```
 
-1. **Owner** deposits a task budget in TaskEscrow, signs a grant for the gateway (which tools, how many calls, until when) and links the agent's spending key with on-chain limits.
-2. **Agent** calls tools through the gateway with signed messages. It never sees the provider's API key: the gateway uses its own and redacts any credential a tool tries to leak.
-3. **Gateway** meters each call and signs a usage receipt with its ML-DSA-87 key.
-4. **Agent** settles the receipt in TaskEscrow through its own scoped window. The contract checks the signature on chain, the provider allowlist, the per-call cap, the budget and the expiry, and settles each receipt once.
-5. Whatever is left returns to the owner.
+1. **Owner** deposits a task budget in TaskEscrow, records the grant in PolicyManager and signs a grant for the gateway.
+2. **Lead agent** plans, then gives each child agent its own ML-DSA-87 key and an on-chain child grant for exactly one capability and price. The chain refuses a child grant larger than what the parent has left.
+3. **Gateway** checks each call against the envelope, the on-chain grant and an atomic budget reservation, uses its own sealed credential upstream, refuses any destination outside the capability's manifest, and signs a usage receipt.
+4. **Analysis** runs your spreadsheet in an isolated sandbox with no network; the presentation agent sees only the aggregates.
+5. **Lead** settles the receipts in TaskEscrow, where `pqcVerify` checks each one.
+6. **Delivery:** the deck and report are encrypted to your wallet's ML-KEM-1024 key, stored on chain, signed by the agent and minted to your wallet as ERC-721 tokens. Only you can open them.
+7. Whatever budget is left returns to you when the task closes.
 
-Details and the attack demo: [docs/architecture.md](docs/architecture.md). The verified chain facts this design relies on: [docs/validation-notes.md](docs/validation-notes.md).
+Any capability can also be bought per call: an agent finds it in CapabilityRegistry, verifies the signed manifest on chain, gets an HTTP 402, pays on QoreChain and calls it (x402 HTTP shapes with a custom QoreChain scheme).
+
+## What's built, and what's real on testnet
+
+Every row below says whether it ran on the Diana testnet, ran only locally, or is a design. Explorer links are in the linked docs.
+
+| Part | State | Evidence |
+|---|---|---|
+| **TaskEscrow + `pqcVerify` receipts** | On testnet at [`0x1ef2ab13…69c0`](https://explore.qore.network/address/0x1ef2ab130d4e50c80c510c2c3a9485f6896569c0); 25 settled receipts re-verified off chain by the Sentinel; replays refused | [architecture](docs/architecture.md), [metrics](docs/metrics.md) |
+| **On-chain registries** (agent identity with reputation, capabilities, policy, receipts, deliverables) | On testnet; owner, gateway and agent identities; the gateway's 4 capabilities plus factory-made ones published with ML-DSA-87 signatures verified on chain; tampered manifest and replayed publish refused | [registry](docs/registry.md) |
+| **x402 agent registry** | On testnet: discover in the registry → verify manifest (9/9 checks) → 402 → pay → call; usage receipt anchored in ReceiptRegistry; payment replay refused | [market](docs/market.md), [gateway security](docs/gateway-security.md) |
+| **Sealed deliverables** (ML-KEM-1024 + X25519, content-addressed, agent-signed, ERC-721 to the owner) | On testnet: tokens minted to the owner, verified over MCP, decrypted, accepted on chain | [deliverables](docs/deliverables.md) |
+| **Agent team and delegation** | On testnet: three child grants, an over-budget child grant refused on chain (`ExceedsParentBudget`), a revoked child refused by the gateway, receipts settled | [agent team](docs/agent-team.md) |
+| **Spreadsheet analysis in a sandbox** (`data.analyze`) | Runs in Docker (`--network none`, read-only, capped); published on chain. Vercel Sandbox backend built but not run live | [sandbox](docs/sandbox.md) |
+| **Agent Factory and workflow-to-skill** | On testnet: a generated tool published, run only inside the sandbox after artifact-hash and pin checks, revoked version refused, rollback; a workflow skill published and offered as an MCP prompt. Tools came from the labelled template generator (no Anthropic key) | [agent factory](docs/agent-factory.md) |
+| **Qore Connect (MCP)** | All blueprint tools plus `verify_deliverable`; approvals only on the console, owner-signed. One task run end to end from the official MCP client on testnet. Claude Code/Desktop config snippets not yet tested | [mcp](docs/mcp.md) |
+| **Credential vault and egress guard** | Vault seals provider keys with QoreSeal; egress allows only manifest destinations and blocks private, metadata and rebinding addresses. Live runs used the raw-key fallback until the keys are migrated | [gateway security](docs/gateway-security.md) |
+| **Sentinel, Security Center, Developer Console** | Real scans of the chain: escrow invariants, every receipt re-verified, registry, grants, windows; screens in the console | [sentinel](docs/sentinel.md) |
+| **Live attack run** | 35 of 35 attempts refused on testnet (poisoned tool, SSRF, sandbox escape, tampered receipts and manifests, over-limit and post-revoke payments, out-of-window tx) | [attack evidence](docs/attack-evidence.md) |
+| **Metrics (blueprint §19)** | Measured, with conditions: completion rate, time to deck, receipts re-verified, concurrency caps held, no credential leaks found | [metrics](docs/metrics.md) |
+| **QoreAgent payment rollup and watchtower** | **Simulated:** registering a rollup needs ~11,004 QOR of stake and bond. The watchtower is real and read-only: it rebuilt live rollups from L1 data and found 4 invalid batches (each later rejected on chain). Benchmark: L1 escrow 0.029 QOR per charge vs 0.112 on a rollup today | [rollup](docs/rollup.md) |
+| **Confidential execution (TEE)** | **Design only:** no attested hardware is available here | [confidential execution](docs/confidential-execution.md) |
+| **Claude as planner** | Built and tested against a stand-in model; not run live (needs `ANTHROPIC_API_KEY`). Live runs use the labelled scripted plan | [architecture](docs/architecture.md) |
+
+**Tests:** 454 passing: 65 contract tests (Hardhat, against mock PQC precompiles at their real addresses) and 389 package tests, including the sandbox's escape probes run for real in Docker.
+
+Known limits are listed in each doc: the gateway is trusted to meter honestly (bounded by caps, budgets and allowlists), its grants, nonces and reservations live in memory, and online the owner, gateway and agents share one Vercel function (locally they are separate processes).
 
 ## Repository
 
 | Path | What |
 |---|---|
-| `packages/core` | Shared QoreChain plumbing: networks, accounts, hybrid-signed txs, EVM windows, agent links, ML-DSA-87 envelopes, receipts |
-| `contracts` | Hardhat 3: `TaskEscrow.sol` and its tests (mock PQC precompiles at their real addresses) |
-| `apps/gateway` | Hono server: grants, tool invocation, credential redaction, receipt signing, audit stream |
-| `apps/agent` | The agent: planner, settlement and deliverables; holds only its own keys |
-| `apps/control` | The owner's local control API (127.0.0.1 only): fund tasks, grant services, set agent limits, run the agent, refund |
-| `apps/hosted` | The same backend for Vercel: one streaming serverless function (`pnpm build:vercel`). A task runs inside its request and streams its progress; writes need an access code |
-| `apps/web` | The console: new task, Mission Control, wallet and limits, proof. Falls back to a recorded testnet run when no control API is reachable |
-| `scripts` | Owner tools: `derive-key`, `wallet`, `task`, `new-keys` |
+| `packages/core` | QoreChain plumbing: accounts, hybrid-signed txs, EVM windows, agent links, ML-DSA-87 envelopes, receipts, registry clients, manifests, x402 client, sealed delivery |
+| `packages/vault` | Sealed provider credentials with scoped release and audit |
+| `packages/sandbox` | Isolated runtime (Docker, Vercel Sandbox) and `data.analyze` |
+| `packages/factory` | Agent Factory: generate, check, quarantine-test, review, sign, publish |
+| `packages/store` | Small key-value and blob store (filesystem, optional encrypted Vercel Blob) |
+| `contracts` | Hardhat 3: TaskEscrow, AgentRegistry, CapabilityRegistry, PolicyManager, ReceiptRegistry, DeliverableRegistry, DeliverableData |
+| `apps/gateway` | Tool broker: grants, policy checks, budgets, vault, egress guard, x402, receipts, generated-tool executor, audit stream |
+| `apps/agent` | Lead agent and team: planner, delegation, settlement, deck, sealed delivery |
+| `apps/control` | The owner's local control API (127.0.0.1 only) |
+| `apps/hosted` | The same backend as one streaming Vercel function (`pnpm build:vercel`) |
+| `apps/mcp` | Qore Connect: MCP server over stdio and Streamable HTTP |
+| `apps/sentinel` | Independent monitor, metrics and the attack script |
+| `apps/rollup` | QoreAgent rollup: sequencer, batcher, watchtower, benchmark |
+| `apps/web` | The console: New task, Mission Control, Explore, Studio, Wallet & limits, Proof, Security Center, Developers |
+| `scripts` | Owner CLIs: wallet, task, registry, deliverable, factory, vault |
 
-Each process has its own env file: the root `.env` (owner), `apps/gateway/.env` and `apps/agent/.env`. The agent never loads the others.
+Each process has its own env file: the root `.env` (owner), `apps/gateway/.env` and `apps/agent/.env`. The agent never loads the others. Registry addresses are built in; no new settings are needed for the testnet deployment.
 
 ## Quick start (testnet)
 
-Requires Node 22+ and pnpm.
+Requires Node 22+ (24 recommended), pnpm and, for the sandbox, Docker.
 
 ```bash
 pnpm install
+pnpm contracts:build
 pnpm test
 ```
 
-**Owner wallet.** Use a QoreX wallet made only for development. Reveal its recovery phrase and put it after `QORE_MNEMONIC=` in `.env`. The phrase is all Qorax needs: it derives both the secp256k1 and the ML-DSA-87 key. A raw private key is optional (`pnpm derive-key`, only for external tools).
+**Owner wallet.** Use a QoreX wallet made only for development. Put its recovery phrase after `QORE_MNEMONIC=` in `.env`; the phrase gives both the secp256k1 and the ML-DSA-87 key.
 
 ```bash
 pnpm wallet status
 ```
 
-That prints the address to fund. It's the phrase's **Ethereum account (coin 60)**, not QoreX's default "Account 1" (coin 118, a different `qor1` address). EVM transactions on QoreChain need a coin-60 account. If the faucet paid Account 1, send QOR from it to this address in QoreX. Then register the key:
+That prints the address to fund: the phrase's **Ethereum account (coin 60)**, not QoreX's default "Account 1" (coin 118). Then register the key:
 
 ```bash
 pnpm wallet register
 ```
 
-**Gateway and agent keys.**
+**Gateway and agent keys.** Generate, fund at https://dashboard.qorechain.io/faucet, then register:
 
 ```bash
 pnpm keys:gateway
 pnpm keys:agent
-```
-
-Fund the three accounts at https://dashboard.qorechain.io/faucet, then register their ML-DSA-87 keys:
-
-```bash
 pnpm gateway:register
 pnpm agent register
 ```
 
-**Run the console.** Starts the gateway (`:8787`), the control API (`127.0.0.1:8788`) and the web console (`:5173`):
+**Sandbox image** (for `data.analyze` and the Agent Factory):
+
+```bash
+pnpm sandbox:build-image
+```
+
+**Seal key for deliverables.** Publishes your wallet's ML-KEM-1024 public key in AgentRegistry, so agents can encrypt deliverables to you:
+
+```bash
+pnpm deliverable publish-key
+```
+
+**Run the console.** Starts the gateway (`:8787`), the control API (`127.0.0.1:8788`) and the console (`:5173`):
 
 ```bash
 pnpm dev
 ```
 
-Open http://localhost:5173. Describe the task, tick the services the agent may use, set the budget, per-call cap, expiry and call limit, then approve. Mission Control shows every step, with its transaction, until the deck is ready to download. Close the task to refund what's left. Wallet & limits registers keys and sets the agent's on-chain spending limits.
+Open http://localhost:5173, describe the task, attach a spreadsheet if you like, pick the services and limits, and approve. Mission Control shows the agent team, every grant, call, refusal and transaction until the deliverables are minted to your wallet.
 
-The CLI equivalents and the full flow are in [docs/architecture.md](docs/architecture.md#demo-flow).
+Other entry points:
 
-## Status
+```bash
+pnpm agent discover-and-call docs.outline '{"findings":["Acme Pro is $12/month"]}'
+```
 
-| Part | State |
-|---|---|
-| ML-DSA-87 envelopes (sign, verify, replay, expiry) | Implemented, 5 unit tests passing |
-| TaskEscrow | Implemented, 15 tests passing against mock precompiles |
-| Gateway grants, invoke, redaction, receipts, Claude capability | Implemented, 6 tests passing (offline) |
-| Interactive console + control API | **On testnet through the UI**: task funded, agent run, 2 receipts settled, deck downloaded; a failed run refunded with Close. 7 API tests (lifecycle, validation, one run at a time, path traversal, CORS) |
-| `derive-key` | Implemented, checked against a throwaway phrase |
-| Owner, gateway, agent ML-DSA-87 keys | **On testnet**: registered, hybrid, possession proven |
-| TaskEscrow with the real `pqcVerify` | **On testnet** at [`0x1ef2ab13…69c0`](https://explore.qore.network/address/0x1ef2ab130d4e50c80c510c2c3a9485f6896569c0); two receipts settled ([1](https://explore.qore.network/tx/0x9c461617fcbda5de4cad23f1d7c08823b15e6b9bffb5ccbfdc55b1935a95d5b6), [2](https://explore.qore.network/tx/0x8def2d4b3c4f5b3a37b475ee747feab6f76b87930e586f8f52ad2b4210de278c), ~258k gas each); replay refused with `ReceiptAlreadySettled` |
-| Scoped windows | **On testnet**: owner window and the agent's own window, both limited to TaskEscrow |
-| Owner grant and agent calls through the gateway | **On testnet**: ML-DSA-87 envelopes verified against keys registered on chain |
-| Agent spending-key link | **On testnet** ([link tx](https://explore.qore.network/tx/946FBFCB029AAF2DE3394186FCE521283F745700B4D3AD751F40F11307F2EF64)): send only, 1 QOR per payment, 3 QOR per day |
-| Agent run: plan, tool calls, settlement, deck (`pnpm agent run`) | **On testnet** with the scripted plan: 2 receipts settled per run (~258k gas each), `.pptx` and report written |
-| Claude planner (Opus 5.5 through the gateway's `model.claude` capability) | Implemented and unit-tested; not yet run live (needs `ANTHROPIC_API_KEY` in `apps/gateway/.env`) |
-| Agent payments under those limits (`pnpm agent pay`) | Written; not yet run on testnet |
-| Live competitor research (Tavily web search, key held only by the gateway) | Implemented: monthly prices extracted with the source sentence and URL, official sites preferred, unpublished prices reported as such. 5 tests; live endpoint checked. Set `TAVILY_API_KEY` in `apps/gateway/.env` (free tier, no card); without it the tool returns sample data labelled as such |
-| Hosted console on Vercel | **Live on testnet**: a full task ran in the deployed function (deposit, grant, live research, 2 receipts verified with `pqcVerify`, deck streamed back). 4 tests for the access code and input checks. Online, the owner, gateway and agent share one function, each signing with its own keys; locally they are separate processes, so only there does the agent's process never hold the other keys |
-| Signing in the browser with QoreX instead of a server-held dev wallet | Not built yet |
+```bash
+pnpm mcp
+```
+
+```bash
+pnpm sentinel scan
+```
+
+```bash
+pnpm deliverable open 1
+```
+
+The full demo flow and the CLI equivalents are in [docs/architecture.md](docs/architecture.md#demo-flow).
 
 ## Credits
 
-- [`@qorechain/sdk`](https://www.npmjs.com/package/@qorechain/sdk) and [`@qorechain/evm`](https://www.npmjs.com/package/@qorechain/evm) 0.14.0 (Apache-2.0) for hybrid signing, windows, authenticators and ML-DSA-87.
-- Patterns adapted from [qorechain/build-before-qday](https://github.com/qorechain/build-before-qday) (Apache-2.0): the window helper (`scripts/wallet.ts`), the `pqcVerify` vault (`TaskEscrow.sol`) and the bill-paying agent (`packages/core/src/agent-link.ts`).
-- Hardhat 3, viem, Hono, React and Vite.
+- [`@qorechain/sdk`](https://www.npmjs.com/package/@qorechain/sdk), [`@qorechain/evm`](https://www.npmjs.com/package/@qorechain/evm) and [`@qorechain/qoreseal`](https://www.npmjs.com/package/@qorechain/qoreseal) (Apache-2.0) for hybrid signing, windows, authenticators, ML-DSA-87 and ML-KEM-1024.
+- Patterns adapted from [qorechain/build-before-qday](https://github.com/qorechain/build-before-qday) (Apache-2.0) and the [QoreChain RDK](https://github.com/qorechain/qorechain-rdk) rules for the rollup.
+- [Model Context Protocol TypeScript SDK](https://github.com/modelcontextprotocol/typescript-sdk), [`@vercel/sandbox`](https://www.npmjs.com/package/@vercel/sandbox), OpenZeppelin Contracts, Hardhat 3, viem, Hono, React and Vite.
 
 ## License
 

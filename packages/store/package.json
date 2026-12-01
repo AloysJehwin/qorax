@@ -1,0 +1,22 @@
+{
+  "name": "@qorax/store",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "A small key-value and blob store: filesystem locally, encrypted Vercel Blob when BLOB_READ_WRITE_TOKEN is set.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "node --import tsx --test src/*.test.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.4",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.3"
+  },
+  "dependencies": {
+    "@vercel/blob": "2.9.0"
+  }
+}

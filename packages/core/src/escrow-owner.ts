@@ -92,6 +92,11 @@ export interface GrantParams {
   maxCalls: number;
   /** Unix seconds. */
   expiresAt: number;
+  /**
+   * The task's root grant in PolicyManager (recordGrant). When set, the gateway checks it on
+   * chain (authorizes) before every paid call and accepts the task's delegated child agents.
+   */
+  policyGrant?: string;
 }
 
 /** Send the gateway an ML-DSA-87 signed grant for one task. */

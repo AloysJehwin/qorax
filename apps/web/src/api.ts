@@ -69,6 +69,7 @@ export interface Settlement {
   url?: string;
   gasUsed?: string;
   reason?: string;
+  role?: string;
 }
 
 export interface Task {
@@ -89,6 +90,73 @@ export interface Task {
   closeUrl?: string;
   settlements: Settlement[];
   deliverables?: { dir: string; mode: string; deckTitle: string; slides: number };
+  /** Sealed delivery: one token per file, minted to the owner. */
+  anchored?: DeliveredToken[];
+  /** The task's root grant in PolicyManager and its recordGrant transaction. */
+  policyGrant?: string;
+  grantUrl?: string;
+  /** The uploaded spreadsheet (metadata only). */
+  spreadsheet?: { name: string; bytes: number; sha256: string };
+  /** The agent team (apps/agent/src/team.ts TeamState). */
+  team?: TeamState;
+}
+
+export type AgentRole = "lead" | "research" | "analysis" | "presentation";
+
+export interface TeamAgent {
+  role: AgentRole;
+  name: string;
+  address: string;
+  keyFingerprint?: string;
+  status: "idle" | "planning" | "delegated" | "working" | "settling" | "done" | "failed" | "revoked";
+  grantHash?: string;
+  grantUrl?: string;
+  capabilities: string[];
+  budgetWei: string;
+  perCallWei: string;
+  maxCalls: number;
+  expiresAt?: number;
+  calls: number;
+  spentWei: string;
+  settledWei: string;
+  refusals: number;
+  inputs: string[];
+  output?: string;
+}
+
+export interface BlockedAction {
+  at: string;
+  role: AgentRole;
+  action: string;
+  refusedBy: "gateway" | "PolicyManager" | "TaskEscrow";
+  reason: string;
+  url?: string;
+  probe?: boolean;
+}
+
+export interface TeamState {
+  mode: "claude" | "scripted";
+  note?: string;
+  rootGrant: string;
+  rootGrantUrl?: string;
+  plan: { role: AgentRole; task: string; status: "pending" | "running" | "done" | "failed" }[];
+  agents: TeamAgent[];
+  blocked: BlockedAction[];
+}
+
+export interface DeliveredToken {
+  name: string;
+  tokenId: string;
+  contentHash: string;
+  sealedHash: string;
+  uri: string;
+  txHash: string;
+  explorer: string;
+  registry: string;
+  storage: "chain" | "store";
+  dataUrl?: string;
+  sealedBytes: number;
+  plainBytes: number;
 }
 
 export interface NewTask {
@@ -99,6 +167,15 @@ export interface NewTask {
   hours: number;
   maxCalls: number;
   competitors?: string[];
+  /** One CSV or XLSX file for the analysis agent (base64). */
+  spreadsheet?: SpreadsheetUpload;
+}
+
+export interface SpreadsheetUpload {
+  name: string;
+  base64: string;
+  /** Bytes, for display. */
+  size?: number;
 }
 
 export class ApiError extends Error {}

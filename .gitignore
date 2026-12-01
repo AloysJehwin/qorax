@@ -17,6 +17,9 @@ broadcast/
 # Agent receipts (local)
 .receipts/
 
+# Sealed credential vault (ciphertext, but kept out of the repo all the same)
+.vault/
+
 # Agent deliverables (local)
 apps/agent/out/
 
@@ -33,3 +36,15 @@ apps/control/data/
 
 # Hosted console access code (local copy)
 apps/hosted/.access-code
+
+# Sealed deliverables: local content-addressed store and opened files
+.deliverables/
+
+# Agent Factory: content-addressed bundle cache (local)
+.factory-bundles/
+
+# Rollup demo evidence, audits and benchmark runs (local)
+apps/rollup/data/
+
+# Sentinel scan reports and the attack run state (local)
+apps/sentinel/data/

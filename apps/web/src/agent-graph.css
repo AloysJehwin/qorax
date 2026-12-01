@@ -1,0 +1,50 @@
+/* Mission Control: the agent team graph (AgentGraph.tsx) and the spreadsheet field (Spreadsheet.tsx). */
+.team { margin-top: 20px; border-top: 1px solid var(--line); padding-top: 4px; }
+.team-note { margin: 0 0 8px; }
+.team-graph { display: grid; gap: 0; margin-top: 8px; }
+.team-lead { display: grid; grid-template-columns: minmax(0, 360px); justify-content: center; }
+.team-edges { display: flex; justify-content: space-around; height: 22px; position: relative; margin: 14px 16.6% 0; border-top: 1px solid #3a4d63; }
+.team-edges::before { content: ""; position: absolute; left: 50%; top: -14px; height: 14px; border-left: 1px solid #3a4d63; }
+.team-edges span { width: 1px; height: 100%; background: #3a4d63; }
+.team-children { display: grid; gap: 12px; }
+@media (max-width: 760px) {
+  .team-children { grid-template-columns: 1fr !important; }
+  .team-edges { display: none; }
+  .team-lead { margin-bottom: 12px; }
+}
+
+.agent { background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 12px; min-width: 0; font-size: 13px; }
+.agent header { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 0 0 8px; }
+.agent-done { border-color: #1f4d2a; }
+.agent-failed, .agent-revoked { border-color: #5a2a2a; }
+.agent-working, .agent-planning, .agent-settling { border-color: #5c4a1c; }
+.agent-status { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
+.s-done { color: var(--ok); border-color: #1f4d2a; }
+.s-failed, .s-revoked { color: var(--bad); border-color: #5a2a2a; }
+.s-working, .s-planning, .s-settling { color: var(--warn); border-color: #5c4a1c; }
+.s-delegated { color: var(--info); border-color: #1f3a5c; }
+.agent dl { display: grid; grid-template-columns: 72px 1fr; gap: 3px 8px; margin: 0; }
+.agent dt { color: var(--muted); }
+.agent dd { margin: 0; min-width: 0; overflow-wrap: break-word; font-variant-numeric: tabular-nums; }
+.refusals { color: var(--bad); }
+.agent-budget { height: 4px; background: var(--line); border-radius: 999px; margin: 10px 0 4px; overflow: hidden; }
+.agent-budget span { display: block; height: 100%; background: var(--info); }
+.agent-cost { margin: 0; font-size: 12px; }
+.agent-io { margin: 6px 0 0; line-height: 1.4; overflow-wrap: anywhere; }
+
+.team-plan li { display: grid; grid-template-columns: 96px 1fr auto; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+.plan-role { color: var(--muted); text-transform: capitalize; }
+.plan-status { font-size: 11px; text-transform: uppercase; color: var(--muted); }
+.plan-done .plan-status { color: var(--ok); }
+.plan-running .plan-status { color: var(--warn); }
+.plan-failed .plan-status { color: var(--bad); }
+
+.team-blocked li { display: grid; grid-template-columns: 112px 1fr; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 13px; line-height: 1.45; }
+.by { justify-self: start; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; padding: 2px 7px; border-radius: 999px; border: 1px solid #5a2a2a; color: var(--bad); }
+.by-PolicyManager { border-color: #1f3a5c; color: var(--info); }
+.by-TaskEscrow { border-color: #5c4a1c; color: var(--warn); }
+.probe { margin-left: 6px; font-size: 10px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); border: 1px dashed var(--line); border-radius: 999px; padding: 0 6px; }
+
+.sheet-chosen { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; }
+.field > span.sheet-note { font-size: 12px; text-transform: none; letter-spacing: 0; }
+.field > span.sheet-error { color: var(--bad); font-size: 13px; text-transform: none; letter-spacing: 0; }

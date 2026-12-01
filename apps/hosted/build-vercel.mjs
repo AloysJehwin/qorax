@@ -8,6 +8,7 @@
  */
 import { execSync } from "node:child_process";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
@@ -27,9 +28,24 @@ execSync(`pnpm --filter @qorax/web exec vite build --outDir "${resolve(out, "sta
 // 2. The backend: gateway, agent and control in one ESM bundle (all dependencies are pure JS).
 const fn = resolve(out, "functions/api.func");
 mkdirSync(fn, { recursive: true });
+
+// @vercel/sandbox (data.analyze on Vercel) shares zod 4 with the MCP SDK. Bundled from its
+// ES build, part of its dependency tree requires zod, so esbuild turns zod into lazily
+// initialised modules and the MCP SDK then uses zod's classes before they exist ("is not a
+// constructor" at load). Its CommonJS build requires zod's CommonJS build instead: a separate
+// copy, and the ES zod the MCP SDK uses stays plain.
+const sandboxRequire = createRequire(resolve(root, "packages/sandbox/package.json"));
+const vercelSandboxCjs = {
+  name: "vercel-sandbox-cjs",
+  setup(b) {
+    b.onResolve({ filter: /^@vercel\/sandbox$/ }, () => ({ path: sandboxRequire.resolve("@vercel/sandbox") }));
+  },
+};
+
 await build({
   entryPoints: [resolve(here, "src/vercel.ts")],
   outfile: resolve(fn, "index.mjs"),
+  plugins: [vercelSandboxCjs],
   bundle: true,
   platform: "node",
   format: "esm",
@@ -66,6 +82,8 @@ writeFileSync(
       version: 3,
       routes: [
         { src: "^/api/(.*)$", dest: "/api?__path=$1" },
+        // Pay per call at the path the on-chain manifests name: <gateway endpoint>/x402/<capability>.
+        { src: "^/x402/(.*)$", dest: "/api?__path=x402/$1" },
         { handle: "filesystem" },
         { src: "^/(.*)$", dest: "/index.html" },
       ],

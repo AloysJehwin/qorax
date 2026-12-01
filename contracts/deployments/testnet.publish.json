@@ -1,0 +1,26 @@
+{
+  "network": "qorechain-diana",
+  "addresses": {
+    "agentRegistry": "0x2349cDDF203c7b63733Cd2f2D9AEfDab02aAa749",
+    "capabilityRegistry": "0xFE8C6E27c8152AD6a7a5896c4cd1C507A97063B1",
+    "policyManager": "0x67C8f01EbB6851aa4282ba5B06c5880D9A668dE8",
+    "receiptRegistry": "0x99D9dDf60185053e7Bdfc7Ddaf04F1cA94A152c2",
+    "deliverableRegistry": "0x79Fa108AF605bA093Dc5aa0Ad59F11a14206feB6"
+  },
+  "txs": {
+    "ownerWindow": "https://explore.qore.network/tx/F81DB655FE48EE15EF0DAE0DBDE22485BCE1828922659C7F8302D5A02E682BB3",
+    "identity:owner": "https://explore.qore.network/tx/0x665f6082975b9a845faecc9abb024691a1c75ab1ec93c2418f93968f07df3048",
+    "identity:gateway": "https://explore.qore.network/tx/0xca69131e5323665a6013c3edb8316672aeaad3ed29fbb68b33b7e26242d2efdd",
+    "identity:agent": "https://explore.qore.network/tx/0xf0e315cc75e7c58184c5a73af10e16cbb620b2102b4435dec73eadb175de916d",
+    "publish:research.competitors@1.0.0": "https://explore.qore.network/tx/0x07b19daffa7903bea196ddada2941c5da8276390994eeb2303dfedaed01bf2c4",
+    "publish:docs.outline@1.0.0": "https://explore.qore.network/tx/0xda347e4299b8ecc24b523c0131246cbfa1fa5f7ff612a5783b44fd563619c6aa",
+    "publish:model.claude@1.0.0": "https://explore.qore.network/tx/0x2cdb2a0b7d7ca2577fef7000c248132265d30755f6e67ce9b26396c874df5e3a",
+    "ownerWindow:data.analyze": "https://explore.qore.network/tx/C743F1113310738ED3C2A09E00EACCB1AD2CB76865026C7B44F9C3BF44CFEC4F",
+    "publish:data.analyze@1.0.0": "https://explore.qore.network/tx/0x2b1002fd7ff4fda62553aa48460653fbe8df9eab6f8b9629a27605bcb923b903"
+  },
+  "agentIds": {
+    "owner": "1",
+    "gateway": "2",
+    "agent": "3"
+  }
+}

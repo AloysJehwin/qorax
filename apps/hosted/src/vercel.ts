@@ -6,6 +6,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { getRequestListener } from "@hono/node-server";
 import { createHostedApp } from "./app.ts";
 import { context } from "./context.ts";
+import { requestContext } from "./oidc.ts";
 
 const origins = (process.env.CONTROL_ALLOWED_ORIGINS ?? "").split(",").map((s) => s.trim()).filter(Boolean);
 const app = createHostedApp(context, { allowedOrigins: origins });
@@ -19,5 +20,7 @@ export default function handler(req: IncomingMessage, res: ServerResponse) {
     const query = url.searchParams.toString();
     req.url = `/api/${path}${query ? `?${query}` : ""}`;
   }
-  return listener(req, res);
+  // The request's OIDC token, for Vercel Sandbox (data.analyze), visible to everything this request runs.
+  const oidc = req.headers["x-vercel-oidc-token"];
+  return requestContext.run({ oidc: typeof oidc === "string" ? oidc : undefined }, () => listener(req, res));
 }

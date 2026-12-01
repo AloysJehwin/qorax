@@ -1,0 +1,39 @@
+{
+  "network": "qorechain-diana",
+  "evmChainId": 9800,
+  "deployer": "0xE60EAAa4240b2eb3a3a9325e813Def12f3e632d4",
+  "escrow": "0x1Ef2aB130d4E50C80C510C2c3a9485f6896569C0",
+  "fromBlock": "11104202",
+  "deployedAt": "2026-12-01T19:19:44.906Z",
+  "compiler": "solc 0.8.28, optimizer 200 runs (hardhat production profile)",
+  "contracts": {
+    "agentRegistry": "0x2349cDDF203c7b63733Cd2f2D9AEfDab02aAa749",
+    "capabilityRegistry": "0xFE8C6E27c8152AD6a7a5896c4cd1C507A97063B1",
+    "policyManager": "0x67C8f01EbB6851aa4282ba5B06c5880D9A668dE8",
+    "receiptRegistry": "0x99D9dDf60185053e7Bdfc7Ddaf04F1cA94A152c2",
+    "deliverableRegistry": "0x79Fa108AF605bA093Dc5aa0Ad59F11a14206feB6"
+  },
+  "deployTxs": {
+    "AgentRegistry": "0xd201daf476e2b72e0ab207a8d1fae6a7b7c857234af965f47781c1be56dc7879",
+    "CapabilityRegistry": "0x4b9e325ff9607d18aede9bd7366d28e508b0bf6c8a2fcb3ee792f446a8af8c23",
+    "PolicyManager": "0xfb91f49902145935c9fc196702a12fb4c13d991708202423af910443438635cd",
+    "ReceiptRegistry": "0xbf3f8b3804b0f50102bd68e9a765572d947a256189cad3c43f2c0ea8fb012740",
+    "DeliverableRegistry": "0xcd8398b3020fc5b98dbc2912c424cfd3b98bcd1619a07a8171d84d79a331053f"
+  },
+  "superseded": [
+    {
+      "contracts": {
+        "agentRegistry": "0xA4648A33918f3950C3F37bAE00f3d10b1b0A4BE2",
+        "capabilityRegistry": "0xD2BbeD6879A859B44213D61B000857ab790d5e43",
+        "policyManager": "0x35ab6D08F55d85008b3d3C292Bf7b7B0b48d9e22"
+      },
+      "deployTxs": {
+        "AgentRegistry": "0xc7e1b2a5811be6d642ea1470c6de4ad2510c018bea23e96942cf95ddb7727944",
+        "CapabilityRegistry": "0xdc4f61b9c1ee70f0b112b850d9d2da668d9d3194bebff6e43d4647361429cedc",
+        "PolicyManager": "0x31dc7aff18193f4862c702d3e88770df070bb8d442d3241db5267acebd71cbfb",
+        "ReceiptRegistry": "0xbf3f8b3804b0f50102bd68e9a765572d947a256189cad3c43f2c0ea8fb012740",
+        "DeliverableRegistry": "0xcd8398b3020fc5b98dbc2912c424cfd3b98bcd1619a07a8171d84d79a331053f"
+      }
+    }
+  ]
+}

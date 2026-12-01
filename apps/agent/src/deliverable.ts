@@ -2,7 +2,10 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import pptxgenImport from "pptxgenjs";
 import { formatUqor, txUrl, WEI_PER_UQOR, type QoreNetwork } from "@qorax/core";
+import type { AnalysisForDeck } from "./analysis.ts";
 import type { Competitor, Deck, ResearchInfo } from "./planner.ts";
+import type { TeamState } from "./team.ts";
+import { addAnalysisSlides, addTeamSlides, analysisMarkdown, teamMarkdown } from "./team-slides.ts";
 
 const price = (c: Competitor) =>
   c.monthlyPriceUsd == null ? "not published" : `$${c.monthlyPriceUsd}${c.billing === "annual" ? " (annual)" : c.billing === "monthly" ? " (monthly)" : ""}`;
@@ -33,6 +36,8 @@ export interface PaidCall {
   txHash?: string;
   /** Why settlement failed, when it did. */
   error?: string;
+  /** Which team member made the call (lead, research, analysis, presentation). */
+  role?: string;
 }
 
 export interface DeliverableInput {
@@ -46,6 +51,10 @@ export interface DeliverableInput {
   mode: "claude" | "scripted";
   /** Where the research data came from; shown under the pricing table. */
   research?: ResearchInfo;
+  /** The analysis agent's aggregates and charts (never raw rows). */
+  analysis?: AnalysisForDeck;
+  /** The agent team: who did what under which grant, and what was refused. */
+  team?: TeamState;
 }
 
 const qor = (wei: string) => formatUqor(BigInt(wei) / WEI_PER_UQOR);
@@ -121,6 +130,7 @@ export async function writeDeliverables(dir: string, d: DeliverableInput): Promi
     }
     footer(slide, trail);
   }
+  if (d.analysis) addAnalysisSlides(pptx, d.analysis, d.competitors, trail);
 
   const rec = pptx.addSlide();
   header(rec, "Recommendation");
@@ -148,6 +158,7 @@ export async function writeDeliverables(dir: string, d: DeliverableInput): Promi
     border: { type: "solid", pt: 0.5, color: "D5DCE3" },
   });
   footer(paid, `TaskEscrow ${d.escrow} - ${d.net.chainId}`);
+  if (d.team) addTeamSlides(pptx, d.team, d.net, trail);
 
   const pptxPath = resolve(dir, "presentation.pptx");
   await pptx.writeFile({ fileName: pptxPath });
@@ -175,6 +186,7 @@ export async function writeDeliverables(dir: string, d: DeliverableInput): Promi
       md.push("");
     }
   }
+  if (d.analysis) md.push(...analysisMarkdown(d.analysis));
   md.push("## Recommendation", "", d.deck.recommendation, "", "## How this was paid for", "");
   md.push(
     `Task \`${d.taskId}\` on TaskEscrow \`${d.escrow}\` (${d.net.chainId}). Each call was metered by the gateway, which signed a usage receipt with its ML-DSA-87 key; the contract verified that signature on chain before paying the provider.`,
@@ -186,6 +198,7 @@ export async function writeDeliverables(dir: string, d: DeliverableInput): Promi
     md.push(`| ${c.capability} | ${qor(c.amountWei)} | ${where} |`);
   }
   md.push("", `Total settled: ${qor(total)}.`, "");
+  if (d.team) md.push(...teamMarkdown(d.team, d.net));
   const reportPath = resolve(dir, "report.md");
   writeFileSync(reportPath, md.join("\n"));
   return { pptxPath, reportPath };

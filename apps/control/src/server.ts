@@ -8,6 +8,8 @@
  * their own keys.
  */
 import { randomBytes } from "node:crypto";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { serve } from "@hono/node-server";
 import { parseEther, toHex, type Address, type Hex } from "viem";
@@ -21,10 +23,12 @@ import {
   loadEnv,
   openEscrowTask,
   openWindow,
+  policyManagerAddress,
   pqcKeyState,
   qorToUqor,
   qoreNetwork,
   readEscrowTask,
+  recordTaskGrant,
   registerPqcKey,
   revokeAgent,
   sendGrant,
@@ -32,7 +36,12 @@ import {
   windowStatus,
   type AgentLinkProof,
 } from "@qorax/core";
+import { ownerGrantRevoker, securityRoutes, sentinelService } from "../../sentinel/src/endpoint.ts";
+import { localConfig } from "../../sentinel/src/local.ts";
 import { createControl, type ControlOps } from "./app.ts";
+import { localConnect, mountLocalConnect } from "./connect.ts";
+import { marketOptionsFor, marketRoutes } from "./market.ts";
+import { localFactory } from "./factory.ts";
 import { lastJson, runApp, tail } from "./processes.ts";
 import { TaskStore } from "./store.ts";
 
@@ -75,6 +84,13 @@ async function balance(address: string): Promise<string> {
   if (!r.ok) return "0";
   const b = (await r.json()) as { balances?: { denom: string; amount: string }[] };
   return b.balances?.find((x) => x.denom === "uqor")?.amount ?? "0";
+}
+
+/** Capability id -> version, as the gateway lists them (the task grant pins these versions). */
+async function gatewayVersions(): Promise<Map<string, string>> {
+  const r = await fetch(`${gatewayUrl}/v1/capabilities`, { signal: AbortSignal.timeout(5000) });
+  const body = (await r.json()) as { capabilities?: { id: string; version: string }[] };
+  return new Map((body.capabilities ?? []).map((c) => [c.id, c.version]));
 }
 
 async function gatewayHealth() {
@@ -144,11 +160,12 @@ const ops: ControlOps = {
 
   async fund(task) {
     const agent = await agentInfo(true);
-    // The owner's approval, scoped: only TaskEscrow, at most the budget plus fees, 2 transactions.
+    // The owner's approval, scoped: only TaskEscrow and PolicyManager, at most the budget plus
+    // fees, 3 transactions (deposit, task grant, spare).
     const w = await openWindow(net, owner, {
       blocks: 600,
-      maxTxs: 2,
-      allowedTargets: [escrow],
+      maxTxs: 3,
+      allowedTargets: [escrow, policyManagerAddress(net)],
       maxValueUqor: qorToUqor(task.budgetQor) + qorToUqor("1.5"),
     });
     if (w.code !== 0) throw new Error(`the chain refused your window: ${w.rawLog}`);
@@ -162,7 +179,24 @@ const ops: ControlOps = {
       expiresAt: BigInt(task.expiresAt),
       taskId: task.id as Hex,
     });
-    return { windowUrl: txUrl(net, w.transactionHash), fundUrl: txUrl(net, txHash) };
+    const funded = { windowUrl: txUrl(net, w.transactionHash), fundUrl: txUrl(net, txHash) };
+    // The task grant on chain: the chosen capabilities pinned as version keys, never more than the escrow holds.
+    try {
+      const versions = await gatewayVersions();
+      const g = await recordTaskGrant(net, owner, {
+        taskId: task.id as Hex,
+        agent: agent.evm as Address,
+        capabilities: task.capabilities.map((id) => ({ id, version: versions.get(id) ?? "1.0.0" })),
+        budgetWei: parseEther(task.budgetQor),
+        perCallWei: parseEther(task.perCallQor),
+        maxCalls: task.maxCalls,
+        expiresAt: task.expiresAt,
+      });
+      const note = g.leftOut.length ? `not registered on chain, so left out: ${g.leftOut.map((c) => c.id).join(", ")}` : undefined;
+      return { ...funded, policyGrant: g.grantHash, grantUrl: g.url, ...(note ? { grantNote: note } : {}) };
+    } catch (e) {
+      return { ...funded, grantError: e instanceof Error ? e.message : String(e) };
+    }
   },
 
   async grant(task) {
@@ -172,21 +206,42 @@ const ops: ControlOps = {
       capabilities: task.capabilities,
       maxCalls: task.maxCalls,
       expiresAt: task.expiresAt,
+      ...(task.policyGrant ? { policyGrant: task.policyGrant } : {}),
     });
     if (!g.ok) throw new Error(`the gateway refused the grant: ${g.reason}`);
   },
 
-  async runAgent(task, onEvent) {
-    const args = ["src/cli.ts", "run", task.goal, "--json", ...(task.competitors?.length ? ["--competitors", task.competitors.join(",")] : [])];
-    const r = await runApp(agentDir, args, { TASK_ID: task.id }, (line) => {
-      if (!line.startsWith("{")) return;
-      try {
-        onEvent(JSON.parse(line));
-      } catch {
-        // not an event line
-      }
-    });
-    if (r.code !== 0) throw new Error(`the agent stopped: ${tail(r.stderr) || "unknown error"}`);
+  async runAgent(task, onEvent, spreadsheet) {
+    // The spreadsheet goes to the agent process as a file it alone reads; deleted after the run.
+    let sheetDir: string | undefined;
+    if (spreadsheet) {
+      sheetDir = mkdtempSync(resolve(tmpdir(), "qorax-sheet-"));
+      writeFileSync(resolve(sheetDir, spreadsheet.name), spreadsheet.bytes, { mode: 0o600 });
+    }
+    const args = [
+      "src/cli.ts",
+      "run",
+      task.goal,
+      "--json",
+      ...(task.competitors?.length ? ["--competitors", task.competitors.join(",")] : []),
+      ...(task.policyGrant ? ["--grant", task.policyGrant, ...(task.grantUrl ? ["--grant-url", task.grantUrl] : [])] : []),
+      ...(spreadsheet && sheetDir ? ["--spreadsheet", resolve(sheetDir, spreadsheet.name)] : []),
+    ];
+    try {
+      // The agent calls the gateway this API granted to; team checks pass through when set.
+      const passthrough = Object.fromEntries(["TEAM_ESCALATION", "TEAM_REVOKE_CHECK"].flatMap((k) => (process.env[k]?.trim() ? [[k, process.env[k]!.trim()]] : [])));
+      const r = await runApp(agentDir, args, { TASK_ID: task.id, GATEWAY_URL: gatewayUrl, ...passthrough }, (line) => {
+        if (!line.startsWith("{")) return;
+        try {
+          onEvent(JSON.parse(line));
+        } catch {
+          // not an event line
+        }
+      });
+      if (r.code !== 0) throw new Error(`the agent stopped: ${tail(r.stderr) || "unknown error"}`);
+    } finally {
+      if (sheetDir) rmSync(sheetDir, { recursive: true, force: true });
+    }
   },
 
   async close(task) {
@@ -232,8 +287,41 @@ const ops: ControlOps = {
 };
 
 const origins = ["http://localhost:5173", "http://127.0.0.1:5173", "https://qorax-navy.vercel.app", ...(process.env.CONTROL_ALLOWED_ORIGINS?.split(",") ?? [])];
-const app = createControl(ops, new TaskStore(resolve(root, "apps/control/data/tasks.json")), { allowedOrigins: origins });
+const tasks = new TaskStore(resolve(root, "apps/control/data/tasks.json"));
+const app = createControl(ops, tasks, { allowedOrigins: origins });
 const port = Number(process.env.CONTROL_PORT ?? 8788);
+// Qore Sentinel: GET /api/sentinel and the Security Center's POST /api/security/revoke-grant (docs/sentinel.md).
+app.route("/api", securityRoutes({ service: sentinelService(() => ({ ...localConfig(root), accounts: { owner: owner.evm, gateway: gatewayEvm } })), revokeGrant: ownerGrantRevoker(net, owner) }));
+// Qore Connect: MCP at /api/mcp, approvals from the console only (see docs/mcp.md).
+mountLocalConnect(
+  app,
+  localConnect({
+    net,
+    owner,
+    escrow,
+    provider,
+    gatewayUrl,
+    tasks,
+    startTask: app.startTask,
+    close: ops.close,
+    dataDir: resolve(root, "apps/control/data/connect"),
+    controlUrl: `http://127.0.0.1:${port}`,
+    consoleUrl: process.env.CONSOLE_URL?.trim() || "http://localhost:5173",
+  }),
+);
+// Explore: GET /api/market, the registries read from the chain (public data, read-only).
+app.route(
+  "/api",
+  marketRoutes(async () => ({
+    net,
+    options: async () => {
+      const gw = await gatewayHealth();
+      return marketOptionsFor(gw.capabilities, gw.cosmos ?? undefined);
+    },
+  })),
+);
+// Agent Factory: the console's Studio (docs/agent-factory.md).
+app.route("/api/factory", localFactory({ net, owner, gatewayUrl, tasks, dataDir: resolve(root, "apps/control/data/factory") }));
 serve({ fetch: app.fetch, port, hostname: "127.0.0.1" }, () => {
   console.log(`Qorax control API on http://127.0.0.1:${port}  (${net.name}, owner ${owner.cosmos})`);
   console.log(`gateway ${gatewayUrl} · escrow ${escrow}`);

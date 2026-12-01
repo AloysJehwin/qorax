@@ -20,8 +20,14 @@ import {
 } from "@qorax/core";
 import { CAPABILITIES } from "../../gateway/src/capabilities.ts";
 import { validateLimits, validateTask, type LimitsInput, type NewTaskInput } from "../../control/src/app.ts";
+import { hostedSecurityRoutes } from "../../sentinel/src/hosted.ts";
+import { hostedConnectRoutes } from "./connect.ts";
 import type { HostedContext } from "./context.ts";
+import { deliverableRoutes } from "./deliverables.ts";
+import { hostedFactoryRoutes } from "./factory.ts";
 import { runHostedTask } from "./run-task.ts";
+import { isPublicX402Path, x402Routes } from "./x402.ts";
+import { marketOptionsFor, marketRoutes } from "../../control/src/market.ts";
 
 const sameCode = (given: string, expected: string) => {
   const a = Buffer.from(given);
@@ -43,10 +49,17 @@ async function balance(ctx: HostedContext, address: string): Promise<string> {
  */
 export function createHostedApp(getContext: () => Promise<HostedContext>, opts: { allowedOrigins: string[] }) {
   const app = new Hono().basePath("/api");
-  app.use("*", cors({ origin: opts.allowedOrigins, allowMethods: ["GET", "POST"], allowHeaders: ["content-type", "x-qorax-access"] }));
+  app.use(
+    "*",
+    cors({ origin: opts.allowedOrigins, allowMethods: ["GET", "POST"], allowHeaders: ["content-type", "x-qorax-access", "x-payment"], exposeHeaders: ["x-payment-response"] }),
+  );
 
   app.use("*", async (c, next) => {
     if (c.req.method !== "POST") return next();
+    // MCP checks its own bearer token (connect.ts); everything else needs the console's access code.
+    if (c.req.path === "/api/mcp") return next();
+    // Pay per call: the x402 payment, checked by the gateway, is the authorization.
+    if (isPublicX402Path(c.req.path)) return next();
     if (!(c.req.header("content-type") ?? "").includes("application/json")) return c.json({ ok: false, reason: "send JSON" }, 415);
     const ctx = await getContext();
     if (ctx.accessCode && !sameCode(c.req.header("x-qorax-access") ?? "", ctx.accessCode)) {
@@ -56,6 +69,11 @@ export function createHostedApp(getContext: () => Promise<HostedContext>, opts: 
   });
 
   app.onError((e, c) => c.json({ ok: false, reason: e instanceof Error ? e.message : String(e) }, 500));
+
+  // Qore Connect: /api/mcp, /api/proposals/inspect, /api/proposals/approve.
+  app.route("/", hostedConnectRoutes(getContext));
+  // Qore Sentinel: /api/sentinel, /api/security/revoke-grant (docs/sentinel.md).
+  app.route("/", hostedSecurityRoutes(getContext));
 
   app.get("/status", async (c) => {
     const ctx = await getContext();
@@ -168,5 +186,21 @@ export function createHostedApp(getContext: () => Promise<HostedContext>, opts: 
     return c.json({ ok: true, message: res ? `${who} key registered` : `${who} key already registered`, ...(res ? { url: txUrl(ctx.net, res.transactionHash) } : {}) });
   });
 
+  deliverableRoutes(app, getContext);
+  x402Routes(app, getContext);
+  // Explore: GET /api/market, the registries read from the chain (public, read-only).
+  app.route(
+    "/",
+    marketRoutes(async () => {
+      const ctx = await getContext();
+      return {
+        net: ctx.net,
+        ...(ctx.x402?.registry ? { reader: ctx.x402.registry } : {}),
+        options: () => marketOptionsFor(CAPABILITIES, ctx.gatewayAccount.cosmos),
+      };
+    }),
+  );
+  // Agent Factory (Studio): stateless, proposals travel as sealed tokens.
+  app.route("/factory", hostedFactoryRoutes(getContext));
   return app;
 }

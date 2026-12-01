@@ -51,4 +51,25 @@ export class GatewayClient implements ToolGateway {
     if (!body.ok) return { ok: false, status: res.status, reason: body.reason ?? `HTTP ${res.status}` };
     return { ok: true, capability, result: body.result as T, receipt: body.receipt ? { ...body.receipt, capability } : undefined };
   }
+
+  /**
+   * A child agent joins the task at the gateway: it presents its ML-DSA-87 public key and the
+   * child grant the lead recorded for it in PolicyManager (which commits to that key).
+   */
+  async register(grantHash: string, publicKey: Uint8Array, role: string): Promise<{ ok: true } | { ok: false; status: number; reason: string }> {
+    const envelope = signEnvelope(this.signer, {
+      chainId: this.chainId,
+      to: "gateway",
+      type: "delegation",
+      taskId: this.taskId,
+      body: { grantHash, publicKey: Buffer.from(publicKey).toString("base64"), role },
+    });
+    const res = await this.fetchImpl(`${this.url}/v1/delegations`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(envelope),
+    });
+    const body = (await res.json().catch(() => ({}))) as { ok?: boolean; reason?: string };
+    return body.ok ? { ok: true } : { ok: false, status: res.status, reason: body.reason ?? `HTTP ${res.status}` };
+  }
 }

@@ -9,14 +9,18 @@
     "start": "tsx src/server.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "node --import tsx --test src/*.test.ts",
-    "register": "tsx src/register.ts"
+    "register": "tsx src/register.ts",
+    "vault": "tsx src/vault-cli.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.14.0",
     "@hono/node-server": "^2.1.11",
     "@qorax/core": "workspace:*",
+    "@qorax/sandbox": "workspace:*",
+    "@qorax/vault": "workspace:*",
     "hono": "^4.13.23",
-    "viem": "^2.58.8"
+    "viem": "^2.58.8",
+    "@qorax/factory": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^24.19.4",

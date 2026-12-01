@@ -1,0 +1,753 @@
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import type { Task } from "./api.ts";
+import { short } from "./api.ts";
+import {
+  FactoryApiError,
+  localProposals,
+  studioApi,
+  type Check,
+  type FactoryStatus,
+  type Match,
+  type Proposal,
+  type PublishedCapability,
+  type View,
+} from "./studioApi.ts";
+import "./studio.css";
+
+/**
+ * Studio: the Agent Factory (blueprint 12). Describe a need; the factory looks for an
+ * existing capability, otherwise generates a pure-compute tool, checks it and tests it in a
+ * quarantine sandbox. You review it; on approval the provider signs the manifest with
+ * ML-DSA-87 and it is published in CapabilityRegistry, paying you per call. Completed tasks
+ * can be compiled into reusable workflow skills the same way.
+ */
+
+const EXAMPLE_NEED = "Compare the subscription prices we found per seat and per year, and tell me the cheapest and the spread.";
+const EXPLORER = "https://explore.qore.network";
+
+const GENERATOR_LABEL: Record<string, string> = {
+  template: "Template-generated",
+  claude: "Written by Claude",
+  revision: "Revision (edited code)",
+  "workflow-compiler": "Compiled from a task",
+};
+
+export function Studio({ hosted, tasks }: { hosted: boolean; tasks: Task[] }) {
+  const [status, setStatus] = useState<FactoryStatus>();
+  const [statusError, setStatusError] = useState<string>();
+  const [views, setViews] = useState<View[]>(() => (hosted ? localProposals.list() : []));
+  const [selected, setSelected] = useState<string>();
+  const [published, setPublished] = useState<PublishedCapability[]>();
+  const [publishedError, setPublishedError] = useState<string>();
+
+  const refreshProposals = useCallback(async () => {
+    if (hosted) return setViews(localProposals.list());
+    const r = await studioApi.proposals().catch(() => undefined);
+    if (r) setViews((old) => r.proposals.map((p) => ({ record: p, token: old.find((v) => v.record.id === p.id)?.token ?? "" })));
+  }, [hosted]);
+
+  const refreshPublished = useCallback(async () => {
+    try {
+      setPublished((await studioApi.published()).capabilities);
+      setPublishedError(undefined);
+    } catch (e) {
+      setPublishedError(e instanceof Error ? e.message : String(e));
+    }
+  }, []);
+
+  useEffect(() => {
+    studioApi
+      .status()
+      .then((s) => (setStatus(s), setStatusError(undefined)))
+      .catch((e: unknown) => setStatusError(e instanceof Error ? e.message : String(e)));
+    void refreshProposals();
+    void refreshPublished();
+  }, [refreshProposals, refreshPublished]);
+
+  const upsert = (v: View) => {
+    setViews((old) => (hosted ? localProposals.save(v) : [v, ...old.filter((x) => x.record.id !== v.record.id)]));
+    setSelected(v.record.id);
+  };
+
+  const current = views.find((v) => v.record.id === (selected ?? views[0]?.record.id));
+
+  return (
+    <div className="studio">
+      <section className="card studio-head">
+        <div>
+          <h2>Studio · Agent Factory</h2>
+          <p className="muted">
+            Describe a tool you need. The factory checks the registry first, then generates a pure-compute tool, scans it and runs its tests in a sandbox with no
+            network and no secrets. You review it; the provider signs it with ML-DSA-87 and it is published on chain, paying you for every call.
+          </p>
+        </div>
+        {statusError && <p className="banner bad">{statusError}</p>}
+        {status && (
+          <ul className="chips" aria-label="Factory status">
+            <li className={status.generator === "claude" ? "chip ok" : "chip warn"} title="Who writes the code">
+              {status.generator === "claude" ? "Generator: Claude via the gateway" : "Generator: built-in templates (no model key on the gateway)"}
+            </li>
+            <li className={status.sandbox ? "chip ok" : "chip bad"} title="Where tests run">
+              {status.sandbox ? "Quarantine sandbox ready" : "No isolated sandbox: nothing can be tested or approved here"}
+            </li>
+            <li className="chip">{status.stateless ? "Proposals kept in this browser (sealed tokens)" : "Proposals kept by the control API"}</li>
+            <li className="chip" title={status.provider}>
+              Provider {short(status.provider, 6)}
+            </li>
+            <li className="chip" title={status.creator}>
+              Paid to you {short(status.creator, 5)}
+            </li>
+          </ul>
+        )}
+      </section>
+
+      <div className="studio-grid">
+        <div className="studio-left">
+          <NewTool onProposed={upsert} />
+          <TaskToSkill tasks={tasks} hosted={hosted} onProposed={upsert} />
+          <section className="card">
+            <div className="row">
+              <h2>Review queue</h2>
+              {!hosted && (
+                <button className="secondary small" onClick={() => void refreshProposals()}>
+                  Refresh
+                </button>
+              )}
+            </div>
+            {views.length === 0 ? (
+              <p className="muted">Nothing proposed yet.</p>
+            ) : (
+              <ul className="queue">
+                {views.map((v) => (
+                  <li key={v.record.id}>
+                    <button
+                      className={v.record.id === current?.record.id ? "task on" : "task"}
+                      onClick={() => setSelected(v.record.id)}
+                      aria-label={`${v.record.bundle.capabilityId}@${v.record.bundle.version}, ${v.record.status.replace("-", " ")}`}
+                      aria-current={v.record.id === current?.record.id}
+                    >
+                      <span className={`badge ${v.record.status}`}>{v.record.status.replace("-", " ")}</span>
+                      <span className="goal">
+                        <strong>
+                          {v.record.bundle.capabilityId}@{v.record.bundle.version}
+                        </strong>
+                      </span>
+                      <span className="muted">{GENERATOR_LABEL[v.record.bundle.generator.kind] ?? v.record.bundle.generator.kind}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </div>
+
+        <div className="studio-right">
+          {current ? (
+            <ProposalDetail key={current.record.id + current.record.status} view={current} status={status} onChange={upsert} onPublished={() => void refreshPublished()} />
+          ) : (
+            <section className="card empty">Generate a tool or compile a task into a skill to review it here.</section>
+          )}
+        </div>
+      </div>
+
+      <Published caps={published} error={publishedError} status={status} onChange={() => void refreshPublished()} />
+    </div>
+  );
+}
+
+/* --------------------------------- new tool --------------------------------- */
+
+function NewTool({ onProposed }: { onProposed: (v: View) => void }) {
+  const [need, setNeed] = useState(EXAMPLE_NEED);
+  const [matches, setMatches] = useState<{ list: Match[]; fits?: Match }>();
+  const [busy, setBusy] = useState<"search" | "generate">();
+  const [error, setError] = useState<string>();
+
+  async function search() {
+    setBusy("search");
+    setError(undefined);
+    try {
+      const r = await studioApi.search(need);
+      setMatches({ list: r.matches, ...(r.fits ? { fits: r.fits } : {}) });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(undefined);
+    }
+  }
+
+  async function generate(e?: FormEvent, force = false) {
+    e?.preventDefault();
+    setBusy("generate");
+    setError(undefined);
+    try {
+      onProposed(await studioApi.propose(need, force));
+      setMatches(undefined);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+      if (err instanceof FactoryApiError && /already fits/.test(err.message)) void search();
+    } finally {
+      setBusy(undefined);
+    }
+  }
+
+  return (
+    <form className="card form" onSubmit={(e) => void generate(e)}>
+      <h2>New tool</h2>
+      <label className="field">
+        <span>What do you need?</span>
+        <textarea rows={3} value={need} onChange={(e) => setNeed(e.target.value)} minLength={8} maxLength={2000} required />
+      </label>
+      <p className="muted">Pure computation only for now: generated tools get no network destination, no secrets and the single permission compute.pure.</p>
+      <div className="row actions">
+        <button type="button" className="secondary" onClick={() => void search()} disabled={Boolean(busy)}>
+          {busy === "search" ? "Searching..." : "Search the registry"}
+        </button>
+        <button className="primary" type="submit" disabled={Boolean(busy)}>
+          {busy === "generate" ? "Generating and testing..." : "Generate and test"}
+        </button>
+      </div>
+      {error && <p className="banner bad">{error}</p>}
+      {matches && (
+        <div className="matches">
+          <h3>Already in the registry</h3>
+          {matches.list.length === 0 ? (
+            <p className="muted">Nothing close. Generate a new tool.</p>
+          ) : (
+            <ul className="kv">
+              {matches.list.map((m) => (
+                <li key={m.capabilityId}>
+                  <span>
+                    <strong>{m.capabilityId}</strong>@{m.version} <span className="muted">{m.title !== m.capabilityId ? m.title : ""}</span>
+                  </span>
+                  <span className={m.score >= 0.6 ? "okmark" : "muted"}>{Math.round(m.score * 100)}% match</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {matches.fits && (
+            <p className="muted note">
+              {matches.fits.capabilityId} already fits. Use it, or{" "}
+              <button type="button" className="secondary small" onClick={() => void generate(undefined, true)}>
+                generate a new tool anyway
+              </button>
+            </p>
+          )}
+        </div>
+      )}
+    </form>
+  );
+}
+
+/* ------------------------------- task to skill ------------------------------ */
+
+function TaskToSkill({ tasks, hosted, onProposed }: { tasks: Task[]; hosted: boolean; onProposed: (v: View) => void }) {
+  const done = tasks.filter((t) => t.status === "done" || (t.status === "closed" && t.settlements.length > 0));
+  const [taskId, setTaskId] = useState(done[0]?.id ?? "");
+  const [skillId, setSkillId] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+  const chosen = done.find((t) => t.id === taskId) ?? done[0];
+
+  async function compile(e: FormEvent) {
+    e.preventDefault();
+    if (!chosen) return;
+    setBusy(true);
+    setError(undefined);
+    try {
+      const { id, goal, capabilities, competitors, maxCalls, status, steps, settlements } = chosen;
+      // Locally the control API reads its own record; online the browser holds the task.
+      const body = hosted ? { task: { goal, capabilities, competitors, maxCalls, status, steps, settlements } } : { taskId: id };
+      onProposed(await studioApi.skill({ ...body, ...(skillId.trim() ? { capabilityId: skillId.trim() } : {}) }));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form className="card form" onSubmit={(e) => void compile(e)}>
+      <h2>Turn a task into a skill</h2>
+      <p className="muted">
+        A completed task becomes a reusable workflow: parameters instead of your inputs, fixed steps pinned to capability versions, typed outputs. Names, emails, links,
+        amounts and file names are taken out before anything is shared.
+      </p>
+      {done.length === 0 ? (
+        <p className="muted">No completed task yet. Run one from New task first.</p>
+      ) : (
+        <>
+          <label className="field">
+            <span>Completed task</span>
+            <select value={chosen?.id} onChange={(e) => setTaskId(e.target.value)}>
+              {done.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.goal.slice(0, 80)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="field">
+            <span>Skill id (optional)</span>
+            <input value={skillId} onChange={(e) => setSkillId(e.target.value)} placeholder="skill.competitor-pricing-deck" pattern="skill\.[a-z0-9][a-z0-9-]{2,46}" />
+          </label>
+          <button className="primary" type="submit" disabled={busy}>
+            {busy ? "Compiling..." : "Compile skill"}
+          </button>
+        </>
+      )}
+      {error && <p className="banner bad">{error}</p>}
+    </form>
+  );
+}
+
+/* ------------------------------ proposal detail ----------------------------- */
+
+type DetailTab = "checks" | "code" | "schemas" | "manifest" | "docs";
+
+function ProposalDetail({ view, status, onChange, onPublished }: { view: View; status?: FactoryStatus; onChange: (v: View) => void; onPublished: () => void }) {
+  const r = view.record;
+  const b = r.bundle;
+  const [tab, setTab] = useState<DetailTab>("checks");
+  const [note, setNote] = useState("");
+  const [code, setCode] = useState(b.code ?? "");
+  const [busy, setBusy] = useState<string>();
+  const [error, setError] = useState<{ message: string; checks?: Check[] }>();
+  const [steps, setSteps] = useState<string[]>();
+
+  async function act(name: string, fn: () => Promise<View & { steps?: string[] }>) {
+    setBusy(name);
+    setError(undefined);
+    try {
+      const v = await fn();
+      if (v.steps) setSteps(v.steps);
+      onChange({ record: v.record, token: v.token });
+      if (name === "publish") onPublished();
+    } catch (e) {
+      setError({ message: e instanceof Error ? e.message : String(e), ...(e instanceof FactoryApiError && e.checks ? { checks: e.checks } : {}) });
+    } finally {
+      setBusy(undefined);
+    }
+  }
+
+  const passed = r.checks.filter((c) => c.ok).length;
+  const label = GENERATOR_LABEL[b.generator.kind] ?? b.generator.kind;
+  const manifestPreview = r.publication?.manifest ?? {
+    capabilityId: b.capabilityId,
+    version: b.version,
+    providerId: status?.provider ?? "(the gateway)",
+    artifactHash: r.artifactHash,
+    inputSchemaHash: "(sha-256 of the input schema, computed at signing)",
+    requiredPermissions: b.permissions.requiredPermissions,
+    allowedDestinations: b.kind === "tool" ? [] : b.permissions.allowedDestinations,
+    pricing: { asset: "QOR", unit: "call", amount: r.priceQor },
+    runtimeProfile: b.kind === "tool" ? "qorax-factory/python-sandbox-no-network" : "workflow",
+    signatureAlgorithm: "ML-DSA-87",
+    x402: { scheme: "qorechain-exact", network: "qorechain-diana", resource: `/x402/${b.capabilityId}`, payTo: status?.creator ?? "(you)", asset: "native" },
+  };
+
+  return (
+    <section className="card detail">
+      <div className="row">
+        <h2>
+          {b.capabilityId}@{b.version}
+        </h2>
+        <span className={`badge ${r.status}`}>{r.status.replace("-", " ")}</span>
+      </div>
+      <p className="goaltext">{b.description}</p>
+      <ul className="chips">
+        <li className={b.generator.kind === "claude" ? "chip ok" : "chip warn"}>
+          {label}
+          {b.generator.model ? ` (${b.generator.model})` : ""}
+        </li>
+        <li className="chip">{r.kind === "tool" ? `${r.priceQor} QOR per call` : "Recipe: price 0, each step paid per call"}</li>
+        <li className="chip">
+          {passed}/{r.checks.length} checks passed
+        </li>
+        <li className="chip" title={r.artifactHash}>
+          artifact {short(r.artifactHash, 6)} · {r.bundleBytes} B
+        </li>
+      </ul>
+      {r.notes.map((n) => (
+        <p key={n} className="muted note">
+          {n}
+        </p>
+      ))}
+
+      <nav className="tabs subtabs" aria-label="Proposal sections">
+        {(
+          [
+            ["checks", "Checks & quarantine"],
+            ["code", r.kind === "tool" ? "Code" : "Workflow"],
+            ["schemas", r.kind === "tool" ? "Schemas & tests" : "Parameters & outputs"],
+            ["manifest", "Manifest"],
+            ["docs", "Docs & skill"],
+          ] as const
+        ).map(([id, text]) => (
+          <button key={id} className={tab === id ? "tab on" : "tab"} onClick={() => setTab(id)} aria-current={tab === id}>
+            {text}
+          </button>
+        ))}
+      </nav>
+
+      {tab === "checks" && (
+        <>
+          <ChecksList checks={r.checks} />
+          {r.kind === "tool" && <QuarantineView q={r.quarantine} />}
+        </>
+      )}
+      {tab === "code" && r.kind === "tool" && (
+        <>
+          <textarea className="code" rows={22} value={code} onChange={(e) => setCode(e.target.value)} spellCheck={false} aria-label="Tool code" />
+          <div className="row actions">
+            <span className="muted">Edits become a new proposal, checked and tested again from scratch.</span>
+            <button className="secondary" disabled={busy !== undefined || code === b.code} onClick={() => void act("revise", () => studioApi.revise(view, code))}>
+              {busy === "revise" ? "Checking..." : "Check as a revision"}
+            </button>
+          </div>
+        </>
+      )}
+      {tab === "code" && r.kind === "workflow" && b.workflow && (
+        <>
+          <h3>Goal template</h3>
+          <p className="goaltext">{b.workflow.goalTemplate}</p>
+          <h3>Fixed steps</h3>
+          <ol className="how">
+            {b.workflow.steps.map((s) => (
+              <li key={s.id}>
+                <strong>
+                  {s.capability}@{s.version}
+                </strong>{" "}
+                {s.purpose} <code>{JSON.stringify(s.input)}</code>
+              </li>
+            ))}
+          </ol>
+          <h3>Taken out of the task</h3>
+          <p className="muted">
+            {Object.entries(b.workflow.provenance.stripped)
+              .map(([k, v]) => `${v} ${k}`)
+              .join(", ") || "nothing private found"}
+          </p>
+        </>
+      )}
+      {tab === "schemas" && (
+        <div className="cols">
+          <div>
+            <h3>{r.kind === "tool" ? "Input schema" : "Parameters"}</h3>
+            <pre>{JSON.stringify(r.kind === "tool" ? b.inputSchema : b.workflow?.parameters, null, 2)}</pre>
+          </div>
+          <div>
+            <h3>{r.kind === "tool" ? "Output schema" : "Outputs"}</h3>
+            <pre>{JSON.stringify(r.kind === "tool" ? b.outputSchema : b.workflow?.outputs, null, 2)}</pre>
+          </div>
+          {r.kind === "tool" && (
+            <div className="span">
+              <h3>Generated tests</h3>
+              <pre>{JSON.stringify(b.tests, null, 2)}</pre>
+            </div>
+          )}
+        </div>
+      )}
+      {tab === "manifest" && (
+        <>
+          <p className="muted">
+            {r.publication ? "The manifest as published and stored on chain." : "What the provider will sign (ML-DSA-87, domain qorax:manifest:v1). It reviews and re-tests the bundle itself first."}
+          </p>
+          <pre>{JSON.stringify(manifestPreview, null, 2)}</pre>
+        </>
+      )}
+      {tab === "docs" && (
+        <div className="cols">
+          <div>
+            <h3>Docs</h3>
+            <pre className="prose">{b.docs}</pre>
+          </div>
+          <div>
+            <h3>Skill instructions for agents</h3>
+            <pre className="prose">{b.skill}</pre>
+          </div>
+        </div>
+      )}
+
+      <h3>Review</h3>
+      {r.review && (
+        <p className="muted">
+          {r.review.decision === "approved" ? "Approved" : "Rejected"} by {short(r.review.by, 6)} at {new Date(r.review.at).toLocaleString()}
+          {r.review.note ? `: ${r.review.note}` : ""}
+        </p>
+      )}
+      {(r.status === "checked" || r.status === "failed-checks") && (
+        <div className="review">
+          <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Note (optional)" maxLength={500} aria-label="Review note" />
+          <button className="primary" disabled={r.status !== "checked" || busy !== undefined} onClick={() => void act("approve", () => studioApi.approve(view, note))}>
+            {busy === "approve" ? "Approving..." : "Approve"}
+          </button>
+          <button className="secondary" disabled={busy !== undefined} onClick={() => void act("reject", () => studioApi.reject(view, note))}>
+            Reject
+          </button>
+        </div>
+      )}
+      {r.status === "failed-checks" && <p className="muted">A proposal can be approved only when every check passed.</p>}
+      {r.status === "approved" && (
+        <div className="review">
+          <button className="primary" disabled={busy !== undefined} onClick={() => void act("publish", () => studioApi.publish(view))}>
+            {busy === "publish" ? "Signing and publishing on chain..." : "Publish to CapabilityRegistry"}
+          </button>
+          <span className="muted">The gateway reviews and signs as the provider; your wallet stores the bundle and sends the publish transaction.</span>
+        </div>
+      )}
+      {steps && (
+        <ol className="how">
+          {steps.map((s) => (
+            <li key={s}>{s}</li>
+          ))}
+        </ol>
+      )}
+      {r.publication && <PublicationView p={r.publication} />}
+      {error && (
+        <div className="banner bad">
+          {error.message}
+          {error.checks && <ChecksList checks={error.checks.filter((c) => !c.ok)} />}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function ChecksList({ checks }: { checks: Check[] }) {
+  return (
+    <ul className="checks">
+      {checks.map((c) => (
+        <li key={c.id} className={c.ok ? "ok" : "bad"}>
+          <span className="mark" aria-label={c.ok ? "passed" : "failed"}>
+            {c.ok ? "✓" : "✗"}
+          </span>
+          <span>
+            <strong>{c.label}</strong>
+            <span className="muted"> {c.detail}</span>
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function QuarantineView({ q }: { q?: Proposal["quarantine"] }) {
+  if (!q) return null;
+  return (
+    <>
+      <h3>Quarantine run</h3>
+      {q.ran ? (
+        <p className="muted">
+          {q.passed} passed, {q.failed} failed · {q.backend} · {q.isolation} · {q.durationMs} ms
+        </p>
+      ) : (
+        <p className="banner bad">{q.error}</p>
+      )}
+      {q.rejected && <p className="banner bad">Refused inside the sandbox: {q.rejected.join("; ")}</p>}
+      <ul className="checks">
+        {q.results.map((t) => (
+          <li key={t.name} className={t.ok ? "ok" : "bad"}>
+            <span className="mark">{t.ok ? "✓" : "✗"}</span>
+            <span>
+              <strong>{t.name}</strong>
+              <span className="muted"> {t.detail}</span>
+              {t.output !== undefined && <code className="out">{JSON.stringify(t.output).slice(0, 240)}</code>}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+function PublicationView({ p }: { p: NonNullable<Proposal["publication"]> }) {
+  return (
+    <div className="proofs">
+      <h3>On chain</h3>
+      <ul>
+        <li>
+          <span>Published in CapabilityRegistry ({p.gasUsed} gas)</span>
+          <a href={p.publishTx} target="_blank" rel="noreferrer">
+            {short(p.publishTx.split("/").pop() ?? "", 8)}
+          </a>
+        </li>
+        {p.bundleTx && (
+          <li>
+            <span>Bundle stored on chain (DeliverableData, keyed by its sha-256)</span>
+            <a href={p.bundleTx} target="_blank" rel="noreferrer">
+              {short(p.bundleTx.split("/").pop() ?? "", 8)}
+            </a>
+          </li>
+        )}
+        {!p.bundleTx && <li><span>Bundle stored: {p.bundleStorage === "chain" ? "already on chain" : "content-addressed store"}</span></li>}
+        {p.windowTx && (
+          <li>
+            <span>Owner window (CapabilityRegistry and DeliverableData only)</span>
+            <a href={p.windowTx} target="_blank" rel="noreferrer">
+              {short(p.windowTx.split("/").pop() ?? "", 8)}
+            </a>
+          </li>
+        )}
+        <li>
+          <span>Read back from the chain and verified</span>
+          <span className={p.verified ? "okmark" : "muted"}>{p.verified ? `all ${p.verifyChecks.length} checks passed` : p.verifyChecks.filter((c) => !c.ok).map((c) => c.name).join(", ")}</span>
+        </li>
+        <li>
+          <span>Manifest hash</span>
+          <code title={p.manifestHash}>{short(p.manifestHash, 8)}</code>
+        </li>
+      </ul>
+    </div>
+  );
+}
+
+/* --------------------------------- published -------------------------------- */
+
+function Published({ caps, error, status, onChange }: { caps?: PublishedCapability[]; error?: string; status?: FactoryStatus; onChange: () => void }) {
+  const [busy, setBusy] = useState<string>();
+  const [result, setResult] = useState<{ text: string; url?: string; bad?: boolean }>();
+  const [reason, setReason] = useState("found a problem in this version");
+  const [tryRef, setTryRef] = useState("gen.pricing-compare");
+  const [tryInput, setTryInput] = useState('{"items":[{"name":"Notion","price":10},{"name":"Asana","price":120,"period":"year"},{"name":"ClickUp","price":7}],"seats":5}');
+
+  async function run(key: string, fn: () => Promise<{ url: string }>, text: string) {
+    setBusy(key);
+    setResult(undefined);
+    try {
+      const r = await fn();
+      setResult({ text, url: r.url });
+      onChange();
+    } catch (e) {
+      setResult({ text: e instanceof Error ? e.message : String(e), bad: true });
+    } finally {
+      setBusy(undefined);
+    }
+  }
+
+  async function tryIt(e: FormEvent) {
+    e.preventDefault();
+    setBusy("try");
+    setResult(undefined);
+    try {
+      const r = await studioApi.tryIt(tryRef.trim(), JSON.parse(tryInput));
+      setResult({ text: `${JSON.stringify(r.result.result)} · ${r.result.note}` });
+    } catch (err) {
+      setResult({ text: err instanceof Error ? err.message : String(err), bad: true });
+    } finally {
+      setBusy(undefined);
+    }
+  }
+
+  return (
+    <section className="card published">
+      <div className="row">
+        <h2>Published versions</h2>
+        <button className="secondary small" onClick={onChange}>
+          Refresh
+        </button>
+      </div>
+      <p className="muted">
+        Read from CapabilityRegistry on chain. A revoked version can't start a new call: the gateway checks isPinned and the bundle's hash on every call. Roll back by
+        making an earlier active version the latest.
+      </p>
+      {error && <p className="banner bad">{error}</p>}
+      {caps && caps.length === 0 && <p className="muted">No factory capability published yet.</p>}
+      {caps && caps.length > 0 && (
+        <div className="tablewrap">
+          <table className="accounts">
+            <thead>
+              <tr>
+                <th>Capability</th>
+                <th>Version</th>
+                <th>Status</th>
+                <th>Price</th>
+                <th>Paid to</th>
+                <th>Artifact</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {caps.flatMap((c) =>
+                c.versions.map((v) => (
+                  <tr key={`${c.capabilityId}@${v.version}`}>
+                    <td>
+                      <strong>{c.capabilityId}</strong> <span className="muted">{c.kind}</span>
+                    </td>
+                    <td>
+                      {v.version} {v.latest && <span className="badge done">latest</span>}
+                    </td>
+                    <td>
+                      <span className={`badge ${v.status === "revoked" ? "failed" : "closed"}`}>{v.status}</span>
+                    </td>
+                    <td>{v.priceQor} QOR</td>
+                    <td title={v.payTo}>
+                      <a href={`${EXPLORER}/address/${v.payTo}`} target="_blank" rel="noreferrer">
+                        {short(v.payTo, 4)}
+                      </a>
+                    </td>
+                    <td>
+                      <code title={v.artifactHash}>{short(v.artifactHash, 5)}</code>
+                    </td>
+                    <td className="rowactions">
+                      {v.status !== "revoked" && (
+                        <button
+                          className="secondary small"
+                          disabled={busy !== undefined}
+                          onClick={() => void run(`revoke ${c.capabilityId}@${v.version}`, () => studioApi.revoke(c.capabilityId, v.version, reason), `${c.capabilityId}@${v.version} revoked`)}
+                        >
+                          {busy === `revoke ${c.capabilityId}@${v.version}` ? "Revoking..." : "Revoke"}
+                        </button>
+                      )}
+                      {v.status !== "revoked" && !v.latest && (
+                        <button
+                          className="secondary small"
+                          disabled={busy !== undefined}
+                          onClick={() => void run(`latest ${c.capabilityId}@${v.version}`, () => studioApi.rollback(c.capabilityId, v.version), `${c.capabilityId} now points at ${v.version}`)}
+                        >
+                          {busy === `latest ${c.capabilityId}@${v.version}` ? "Rolling back..." : "Make latest"}
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                )),
+              )}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <label className="field reason">
+        <span>Reason recorded on chain when you revoke</span>
+        <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={200} />
+      </label>
+      {status?.trial && (
+        <form className="tryit" onSubmit={(e) => void tryIt(e)}>
+          <h3>Try a published tool</h3>
+          <div className="grid-try">
+            <label className="field">
+              <span>Capability (gen.name or gen.name@version)</span>
+              <input value={tryRef} onChange={(e) => setTryRef(e.target.value)} />
+            </label>
+            <label className="field">
+              <span>Input (JSON)</span>
+              <textarea rows={2} value={tryInput} onChange={(e) => setTryInput(e.target.value)} spellCheck={false} />
+            </label>
+          </div>
+          <button className="secondary" type="submit" disabled={busy !== undefined}>
+            {busy === "try" ? "Running in the sandbox..." : "Run through the gateway"}
+          </button>
+        </form>
+      )}
+      {result && (
+        <p className={result.bad ? "banner bad" : "banner"}>
+          {result.text}{" "}
+          {result.url && (
+            <a href={result.url} target="_blank" rel="noreferrer">
+              transaction
+            </a>
+          )}
+        </p>
+      )}
+    </section>
+  );
+}

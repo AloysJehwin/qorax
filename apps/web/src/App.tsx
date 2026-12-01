@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, type Status } from "./api.ts";
+import { Approve, approvalToken } from "./Approve.tsx";
 import { Console } from "./Console.tsx";
 import { Recorded } from "./Recorded.tsx";
 
@@ -21,6 +22,9 @@ export function App() {
     return () => controller.abort();
   }, []);
 
+  // An approval link from an AI assistant (Qore Connect): the trusted screen, nothing else.
+  const approve = approvalToken(window.location.hash);
+  if (approve) return <Approve token={approve} />;
   if (status === undefined) return <div className="shell muted">Connecting...</div>;
   return status ? <Console initial={status} /> : <Recorded />;
 }
