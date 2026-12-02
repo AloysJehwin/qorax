@@ -1,3 +1,6 @@
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { lazySandbox } from "@qorax/factory";
 import type { Address } from "viem";
 import {
   AGENT_ENV,
@@ -18,6 +21,8 @@ import { claudeCaller } from "../../gateway/src/model.ts";
 import { x402FromEnv, type X402Setup } from "../../gateway/src/x402-config.ts";
 import { policyReader, sandboxedDataAnalyze } from "../../gateway/src/team-deps.ts";
 import { l2SequencerFromEnv, type MountedL2 } from "../../rollup/src/l2-mount.ts";
+import { generatedFromChain } from "../../gateway/src/generated.ts";
+import { factorySandbox } from "./factory.ts";
 import { currentOidcToken } from "./oidc.ts";
 
 /**
@@ -104,6 +109,11 @@ export async function buildContext(env: NodeJS.ProcessEnv = process.env): Promis
     x402: x402.config,
     policy: policyReader(net, env),
     dataAnalyze: analyze.capability,
+    // Agent Factory tools (gen.*) published in CapabilityRegistry, sold over x402 under their
+    // registry terms and run only in Vercel Sandbox; bundles come from DeliverableData.
+    generated: generatedFromChain(net, gatewayAccount, { ...env, FACTORY_BUNDLE_DIR: env.FACTORY_BUNDLE_DIR?.trim() || join(tmpdir(), "qorax-factory-bundles") }, {
+      sandbox: factorySandbox(lazySandbox({ env, vercelOidcToken: currentOidcToken }), env),
+    }),
   });
   const gatewayFetch = ((input: string | URL | Request, init?: RequestInit) => app.request(input, init)) as typeof fetch;
 

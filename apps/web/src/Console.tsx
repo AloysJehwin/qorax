@@ -67,6 +67,7 @@ export function Console({ initial, wallet, onConnect }: { initial: Status; walle
       items: [
         { id: "guardian", label: "Guardian", icon: "guardian" },
         { id: "mandate", label: "New mandate", icon: "mandate" },
+        { id: "studio", label: "Agent Studio", icon: "studio" },
         { id: "live", label: "Live", icon: "live", badge: active ? <span className="live-dot" role="img" aria-label="an agent is running" /> : undefined },
       ],
     },
@@ -88,7 +89,6 @@ export function Console({ initial, wallet, onConnect }: { initial: Status; walle
     {
       label: "Build",
       items: [
-        { id: "studio", label: "Studio", icon: "studio" },
         { id: "developers", label: "Developers", icon: "developers" },
       ],
     },

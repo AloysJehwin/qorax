@@ -74,9 +74,10 @@ export function Studio({ hosted, tasks }: { hosted: boolean; tasks: Task[] }) {
 
   return (
     <div className="studio">
-      <PageHeader eyebrow="Build · Studio" title="Agent Factory" meta={status ? <Pill tone={status.sandbox ? "ok" : "bad"} dot>{status.sandbox ? "sandbox ready" : "no sandbox"}</Pill> : undefined}>
-        Describe a tool you need. The factory checks the registry first, then generates a pure-compute tool, scans it and tests it in a sandbox with no network and
-        no secrets. You review it; the provider signs it with ML-DSA-87 and it is published on chain, paying you for every call.
+      <PageHeader eyebrow="Guard · Agent Studio" title="Agent Studio" meta={status ? <Pill tone={status.sandbox ? "ok" : "bad"} dot>{status.sandbox ? "sandbox ready" : "no sandbox"}</Pill> : undefined}>
+        Ask for a tool your agents need, in plain words. Studio first looks for one that already exists. If none fits, it builds one and tests it in a sealed
+        sandbox with no internet and no secrets, and you can follow every step below. Once you approve, it is signed and published on chain, and every agent that
+        uses it pays you.
       </PageHeader>
       <section className="studio-head">
         {statusError && <p className="banner bad">{statusError}</p>}
@@ -196,7 +197,7 @@ function NewTool({ onProposed }: { onProposed: (v: View) => void }) {
         <span>What do you need?</span>
         <textarea rows={3} value={need} onChange={(e) => setNeed(e.target.value)} minLength={8} maxLength={2000} required />
       </label>
-      <p className="muted">Pure computation only for now: generated tools get no network destination, no secrets and the single permission compute.pure.</p>
+      <p className="muted">For now Studio builds tools that only compute: no internet access, no secrets, nothing outside their own inputs.</p>
       <div className="row actions">
         <button type="button" className="secondary" onClick={() => void search()} disabled={Boolean(busy)}>
           {busy === "search" ? "Searching..." : "Search the registry"}
@@ -311,11 +312,11 @@ function IdlePipeline({ status }: { status?: FactoryStatus }) {
   return (
     <section className="card detail">
       <div className="row">
-        <h2>How the factory works</h2>
+        <h2>How Studio builds a tool</h2>
         <span className="muted">nothing proposed yet</span>
       </div>
       <p className="goaltext">Every tool goes through these stages, left to right and back. Generate one on the left and each node fills in with its real result. Click a stage to read it.</p>
-      <FactoryFlow nodes={flow.nodes} edges={flow.edges} selected={node} onSelect={setNode} label="Agent Factory pipeline" />
+      <FactoryFlow nodes={flow.nodes} edges={flow.edges} selected={node} onSelect={setNode} label="Agent Studio pipeline" />
       <div className="node-detail">
         <NodeHead title={n.title} by={n.by} explain={n.explain} />
       </div>

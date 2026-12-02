@@ -118,10 +118,16 @@ export function generatedCapabilities(o: { executor: GeneratedExecutor; provider
  * then FACTORY_BUNDLE_DIR (default <repo>/.factory-bundles), the local isolated sandbox
  * (Docker, or Vercel Sandbox when credentialed), and the gateway's own key as the provider.
  */
-export function generatedFromChain(net: QoreNetwork, signer: UnifiedAccount, env: NodeJS.ProcessEnv = process.env): GeneratedCapabilities {
+export function generatedFromChain(
+  net: QoreNetwork,
+  signer: UnifiedAccount,
+  env: NodeJS.ProcessEnv = process.env,
+  opts: { sandbox?: Parameters<typeof registryProviderDeps>[2] } = {},
+): GeneratedCapabilities {
   const reg = registryClient(net);
   const store = fsBundleStore(env.FACTORY_BUNDLE_DIR?.trim() || resolve(import.meta.dirname, "../../../.factory-bundles"));
-  const sandbox = lazySandbox();
+  // The hosted function passes a sandbox that authenticates with each request's Vercel OIDC token.
+  const sandbox = opts.sandbox ?? lazySandbox();
   const executor = new GeneratedExecutor({
     providerId: signer.cosmos,
     getVersion: (id, v) => reg.getCapabilityVersion(id, v),
