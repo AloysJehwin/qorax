@@ -133,9 +133,9 @@ describe("QoreAgent L2 (sequencer, batches, watchtower) on the simulated AgentRo
     await t.seq.post();
     await t.client.pay(t.agent, t.provider.evm as Address, parseEther("0.01"), "second batch");
     await t.seq.post();
-    // A fresh process (a Vercel cold start): no rebuild() call, just the first sync.
+    // A fresh process (a Vercel cold start): no rebuild() and no sync() call; the first
+    // receipts request reads the batches back from L1 itself.
     const cold = new L2Sequencer({ reader: t.sim, writer: t.w, key: t.seqKey });
-    await cold.sync();
     const receipts = await cold.receiptsOf(t.agent.evm as Address);
     assert.deepEqual(
       receipts.map((r) => [r.batchIndex, r.amountWei, r.cumulativeWei]),
@@ -145,6 +145,15 @@ describe("QoreAgent L2 (sequencer, batches, watchtower) on the simulated AgentRo
       ],
     );
     assert.match(receipts[1]!.memo, /rebuilt from L1/);
+    // Batches read the same way: gas, fee and vouchers on a cold process's very first answer.
+    const coldBatches = await new L2Sequencer({ reader: t.sim, writer: t.w, key: t.seqKey }).batches();
+    assert.deepEqual(
+      coldBatches.map((b) => [b.index, b.vouchers]),
+      [
+        [1, 1],
+        [0, 1],
+      ],
+    );
     // Syncing again adds nothing twice.
     await cold.sync();
     assert.equal((await cold.receiptsOf(t.agent.evm as Address)).length, 2);

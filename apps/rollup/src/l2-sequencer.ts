@@ -625,12 +625,14 @@ export class L2Sequencer {
   }
 
   async receipt(txId: Hex): Promise<L2Receipt | undefined> {
+    await this.warm();
     const r = this.receipts.get(txId);
     if (r) await this.refreshStatus([r]);
     return r;
   }
 
   async receiptsOf(addr: Address, limit = 50): Promise<L2Receipt[]> {
+    await this.warm();
     const ids = this.byAddr.get(lc(addr)) ?? [];
     const out = ids.slice(-limit).reverse().map((id) => this.receipts.get(id)!).filter(Boolean);
     await this.refreshStatus(out);
@@ -644,6 +646,7 @@ export class L2Sequencer {
   }
 
   async batches(limit = 20): Promise<L2Batch[]> {
+    await this.warm();
     const now = await this.o.reader.time();
     const count = await this.o.reader.batchCount();
     const out: L2Batch[] = [];
@@ -725,12 +728,21 @@ export class L2Sequencer {
   }
 
   async exitWithStatus(exitId: string): Promise<ExitInfo | undefined> {
+    await this.warm();
     const e = this.exit(exitId);
     if (!e) return undefined;
     return { ...e, claimed: await this.o.reader.claimed(e.batchIndex, e.withdrawalIndex) };
   }
 
-  /** Every exit of an account (for wallets). */
+  /**
+   * Read answers (receipts, batches, exits) need the batches read back from L1 first: a fresh
+   * process (a Vercel cold start) has none until its first sync. Cheap once synced (no lock).
+   */
+  async warm(): Promise<void> {
+    if (!this.synced) await this.exclusive(() => this.ensureSynced());
+  }
+
+  /** Every exit of an account (for wallets). In a fresh process, sync first (the API's syncIfStale). */
   exitsOf(account: Address): ExitInfo[] {
     const out: ExitInfo[] = [];
     for (const b of this.live) for (const w of b.withdrawals) if (lc(w.account) === lc(account) || lc(w.recipient) === lc(account)) out.push(this.exit(`${b.record.index}:${w.index}`)!);
