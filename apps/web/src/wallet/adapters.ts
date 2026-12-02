@@ -251,8 +251,11 @@ export function discoverWallets(onChange: (list: WalletAdapter[]) => void, w: Wi
       if (rdns === QOREX_RDNS || rdns.startsWith(`${QOREX_RDNS}.`)) continue;
       out.push(eip1193Adapter(d.provider, { id: `eip6963:${rdns}`, name: d.info.name, icon: d.info.icon, kind: "eip1193" }));
     }
+    // A bare window.ethereum only for wallets too old for EIP-6963. Once any wallet announces,
+    // window.ethereum is one of them, often wrapped in a proxy (so not === its announced
+    // provider), and listing it again would show the same wallet twice.
     const eth = w.ethereum;
-    if (eth && !eth.isQoreX && ![...seen.values()].some((d) => d.provider === eth)) out.push(eip1193Adapter(eth, { id: "injected", name: eth.isMetaMask ? "MetaMask" : "Browser wallet", kind: "eip1193" }));
+    if (eth && !eth.isQoreX && seen.size === 0) out.push(eip1193Adapter(eth, { id: "injected", name: eth.isMetaMask ? "MetaMask" : "Browser wallet", kind: "eip1193" }));
     onChange(out);
   };
   const onAnnounce = (ev: Event) => {

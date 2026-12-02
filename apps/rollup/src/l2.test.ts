@@ -127,6 +127,29 @@ describe("QoreAgent L2 (sequencer, batches, watchtower) on the simulated AgentRo
     assert.equal(p?.index, 2);
   });
 
+  it("a cold start that only syncs from L1 still shows the agent's payments, one aggregate receipt per voucher", async () => {
+    const t = await setup();
+    for (let i = 0; i < 3; i++) await t.client.pay(t.agent, t.provider.evm as Address, parseEther("0.02"), `t${i}`);
+    await t.seq.post();
+    await t.client.pay(t.agent, t.provider.evm as Address, parseEther("0.01"), "second batch");
+    await t.seq.post();
+    // A fresh process (a Vercel cold start): no rebuild() call, just the first sync.
+    const cold = new L2Sequencer({ reader: t.sim, writer: t.w, key: t.seqKey });
+    await cold.sync();
+    const receipts = await cold.receiptsOf(t.agent.evm as Address);
+    assert.deepEqual(
+      receipts.map((r) => [r.batchIndex, r.amountWei, r.cumulativeWei]),
+      [
+        [1, parseEther("0.01").toString(), parseEther("0.07").toString()],
+        [0, parseEther("0.06").toString(), parseEther("0.06").toString()],
+      ],
+    );
+    assert.match(receipts[1]!.memo, /rebuilt from L1/);
+    // Syncing again adds nothing twice.
+    await cold.sync();
+    assert.equal((await cold.receiptsOf(t.agent.evm as Address)).length, 2);
+  });
+
   it("the watchtower catches a test sequencer's forged-signature batch and wins the challenge", async () => {
     const t = await setup();
     await t.client.pay(t.agent, t.provider.evm as Address, parseEther("0.01"), "honest");

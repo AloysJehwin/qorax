@@ -31,9 +31,13 @@ import {
 import { setWorkflowSkillSource } from "@qorax/mcp";
 import { CAPABILITIES } from "../../gateway/src/capabilities.ts";
 import type { HostedContext } from "./context.ts";
+import { currentOidcToken, inVercelRequest } from "./oidc.ts";
 
 export function hostedFactoryRoutes(getContext: () => Promise<HostedContext>, env: NodeJS.ProcessEnv = process.env) {
-  const sandbox = lazySandbox();
+  // Vercel Sandbox authenticates with the request's OIDC token (oidc.ts), as data.analyze does.
+  // On Vercel without that token (OIDC federation off) there is no sandbox: say so instead of
+  // offering one that fails on the first run. Run locally, the runtime falls back to Docker.
+  const sandbox = factorySandbox(lazySandbox({ env, vercelOidcToken: currentOidcToken }), env);
   const bundles = fsBundleStore(join(tmpdir(), "qorax-factory-bundles"));
   let service: Promise<FactoryService> | undefined;
   const getService = () =>
@@ -78,4 +82,9 @@ export function hostedFactoryRoutes(getContext: () => Promise<HostedContext>, en
   });
 
   return factoryRoutes({ getService, mode: "hosted" });
+}
+
+/** The factory's quarantine sandbox: none while serving a Vercel request that has no way to authenticate to Vercel Sandbox. */
+export function factorySandbox<T>(runtime: () => Promise<T | undefined>, env: NodeJS.ProcessEnv = process.env): () => Promise<T | undefined> {
+  return async () => (inVercelRequest() && !currentOidcToken() && !env.VERCEL_OIDC_TOKEN?.trim() && !env.VERCEL_TOKEN?.trim() ? undefined : runtime());
 }

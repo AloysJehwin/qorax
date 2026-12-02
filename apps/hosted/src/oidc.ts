@@ -8,3 +8,6 @@ import { AsyncLocalStorage } from "node:async_hooks";
 export const requestContext = new AsyncLocalStorage<{ oidc?: string }>();
 
 export const currentOidcToken = (): string | undefined => requestContext.getStore()?.oidc;
+
+/** True while serving a request through the Vercel entry (vercel.ts), whether or not it carried a token. */
+export const inVercelRequest = (): boolean => requestContext.getStore() !== undefined;

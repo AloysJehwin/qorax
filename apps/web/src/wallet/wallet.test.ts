@@ -164,4 +164,16 @@ describe("wallet discovery (EIP-6963 and window.qorex)", () => {
     discoverWallets((l) => (list = l), fakeWindow({ qorex: { evm }, ethereum: eth }) as never);
     assert.deepEqual(list.map((a) => [a.id, a.name]), [["qorex", "QoreX"], ["injected", "MetaMask"]]);
   });
+
+  it("lists a wallet once when window.ethereum is a proxy of one that announced itself", () => {
+    const meta = mockProvider({}).provider;
+    const proxied = new Proxy(Object.assign(meta, { isMetaMask: true }), {});
+    const w = fakeWindow({ ethereum: proxied });
+    w.addEventListener("eip6963:requestProvider", () => {
+      w.dispatchEvent(new CustomEvent("eip6963:announceProvider", { detail: { info: { uuid: "2", name: "MetaMask", icon: "data:,", rdns: "io.metamask" }, provider: meta } }));
+    });
+    let list: WalletAdapter[] = [];
+    discoverWallets((l) => (list = l), w as never);
+    assert.deepEqual(list.map((a) => a.name), ["MetaMask"]);
+  });
 });

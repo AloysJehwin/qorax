@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { sandboxedDataAnalyze } from "../../gateway/src/team-deps.ts";
+import { factorySandbox } from "./factory.ts";
 import { currentOidcToken, requestContext } from "./oidc.ts";
 
 describe("hosted: data.analyze on Vercel Sandbox", () => {
@@ -24,5 +25,15 @@ describe("hosted: data.analyze on Vercel Sandbox", () => {
     const nowhere = await sandboxedDataAnalyze({ QORAX_SANDBOX_BACKEND: "vercel" });
     assert.equal(nowhere.capability, undefined);
     assert.match(nowhere.note, /data\.analyze off/);
+  });
+});
+
+describe("hosted: the Agent Factory's quarantine sandbox", () => {
+  it("is offered on Vercel only when the request can authenticate to Vercel Sandbox, and locally falls through to the runtime", async () => {
+    const sandbox = factorySandbox(async () => "runtime", {});
+    assert.equal(await requestContext.run({}, () => sandbox()), undefined, "a Vercel request without an OIDC token");
+    assert.equal(await requestContext.run({ oidc: "token" }, () => sandbox()), "runtime");
+    assert.equal(await sandbox(), "runtime", "outside a Vercel request (local: Docker decides)");
+    assert.equal(await requestContext.run({}, () => factorySandbox(async () => "runtime", { VERCEL_TOKEN: "t" })()), "runtime");
   });
 });

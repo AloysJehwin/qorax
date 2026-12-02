@@ -261,7 +261,11 @@ export class L2Sequencer {
       return;
     }
     const lb = this.record(rec, ops, replay.state, txHash, false, gasUsed, feeWei);
+    lb.mine = lc(rec.sequencer) === lc(this.id);
     this.live.push(lb);
+    // Read from L1 (a cold start, a rebuild, or another sequencer's batch): its per-payment
+    // receipts are not here, so each voucher becomes one aggregate receipt.
+    this.restoreReceipts(lb);
     this.confirmed = replay.state;
     // Our pending events now apply on top of the new state; drop those that no longer do.
     await this.rebaseSoft();
@@ -323,11 +327,6 @@ export class L2Sequencer {
       await this.adoptForeign(rec);
       if (this.blockedBy) break;
       this.scanned = i + 1;
-      const lb = this.live.at(-1);
-      if (lb?.record.index === i) {
-        lb.mine = lc(rec.sequencer) === lc(this.id);
-        this.restoreReceipts(lb);
-      }
     }
     this.soft = this.confirmed.clone();
     this.events = pendingEvents;

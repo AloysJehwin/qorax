@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import type { Task } from "./api.ts";
 import { short } from "./api.ts";
-import { AddressChip, EmptyState, GlassPanel, PageHeader, Pill } from "./ui/index.ts";
+import { AddressChip, PageHeader, Pill } from "./ui/index.ts";
+import { FactoryFlow, QUARANTINE_CHECK, deriveFlow, focusNode, type FlowNodeId } from "./FactoryFlow.tsx";
 import {
   FactoryApiError,
   localProposals,
@@ -142,9 +143,7 @@ export function Studio({ hosted, tasks }: { hosted: boolean; tasks: Task[] }) {
           {current ? (
             <ProposalDetail key={current.record.id + current.record.status} view={current} status={status} onChange={upsert} onPublished={() => void refreshPublished()} />
           ) : (
-            <GlassPanel className="studio-empty">
-              <EmptyState title="Nothing to review yet">Generate a tool or compile a task into a skill; its checks, code, manifest and signature appear here for review.</EmptyState>
-            </GlassPanel>
+            <IdlePipeline status={status} />
           )}
         </div>
       </div>
@@ -302,12 +301,46 @@ function TaskToSkill({ tasks, hosted, onProposed }: { tasks: Task[]; hosted: boo
 
 /* ------------------------------ proposal detail ----------------------------- */
 
-type DetailTab = "checks" | "code" | "schemas" | "manifest" | "docs";
+type BundleTab = "code" | "schemas" | "docs";
+
+/** The pipeline before anything is proposed: every stage, what it does and who enforces it. */
+function IdlePipeline({ status }: { status?: FactoryStatus }) {
+  const flow = deriveFlow("tool", undefined, status);
+  const [node, setNode] = useState<FlowNodeId>("quarantine");
+  const n = flow.nodes.find((x) => x.id === node) ?? flow.nodes[0]!;
+  return (
+    <section className="card detail">
+      <div className="row">
+        <h2>How the factory works</h2>
+        <span className="muted">nothing proposed yet</span>
+      </div>
+      <p className="goaltext">Every tool goes through these stages, left to right and back. Generate one on the left and each node fills in with its real result. Click a stage to read it.</p>
+      <FactoryFlow nodes={flow.nodes} edges={flow.edges} selected={node} onSelect={setNode} label="Agent Factory pipeline" />
+      <div className="node-detail">
+        <NodeHead title={n.title} by={n.by} explain={n.explain} />
+      </div>
+    </section>
+  );
+}
+
+function NodeHead({ title, by, explain }: { title: string; by: string; explain: string }) {
+  return (
+    <header className="node-head">
+      <div className="row">
+        <h3>{title}</h3>
+        <span className="muted">{by}</span>
+      </div>
+      <p className="muted">{explain}</p>
+    </header>
+  );
+}
 
 function ProposalDetail({ view, status, onChange, onPublished }: { view: View; status?: FactoryStatus; onChange: (v: View) => void; onPublished: () => void }) {
   const r = view.record;
   const b = r.bundle;
-  const [tab, setTab] = useState<DetailTab>("checks");
+  const flow = deriveFlow(r.kind, r, status);
+  const [node, setNode] = useState<FlowNodeId>(() => focusNode(flow.nodes));
+  const [bundleTab, setBundleTab] = useState<BundleTab>("code");
   const [note, setNote] = useState("");
   const [code, setCode] = useState(b.code ?? "");
   const [busy, setBusy] = useState<string>();
@@ -344,6 +377,7 @@ function ProposalDetail({ view, status, onChange, onPublished }: { view: View; s
     signatureAlgorithm: "ML-DSA-87",
     x402: { scheme: "qorechain-exact", network: "qorechain-diana", resource: `/x402/${b.capabilityId}`, payTo: status?.creator ?? "(you)", asset: "native" },
   };
+  const n = flow.nodes.find((x) => x.id === node) ?? flow.nodes[0]!;
 
   return (
     <section className="card detail">
@@ -367,142 +401,257 @@ function ProposalDetail({ view, status, onChange, onPublished }: { view: View; s
           artifact {short(r.artifactHash, 6)} · {r.bundleBytes} B
         </li>
       </ul>
-      {r.notes.map((n) => (
-        <p key={n} className="muted note">
-          {n}
-        </p>
-      ))}
 
-      <nav className="tabs subtabs" aria-label="Proposal sections">
-        {(
-          [
-            ["checks", "Checks & quarantine"],
-            ["code", r.kind === "tool" ? "Code" : "Workflow"],
-            ["schemas", r.kind === "tool" ? "Schemas & tests" : "Parameters & outputs"],
-            ["manifest", "Manifest"],
-            ["docs", "Docs & skill"],
-          ] as const
-        ).map(([id, text]) => (
-          <button key={id} className={tab === id ? "tab on" : "tab"} onClick={() => setTab(id)} aria-current={tab === id}>
-            {text}
-          </button>
-        ))}
-      </nav>
+      <FactoryFlow nodes={flow.nodes} edges={flow.edges} selected={node} onSelect={setNode} label={`Pipeline for ${b.capabilityId}@${b.version}`} />
 
-      {tab === "checks" && (
-        <>
-          <ChecksList checks={r.checks} />
-          {r.kind === "tool" && <QuarantineView q={r.quarantine} />}
-        </>
-      )}
-      {tab === "code" && r.kind === "tool" && (
-        <>
-          <textarea className="code" rows={22} value={code} onChange={(e) => setCode(e.target.value)} spellCheck={false} aria-label="Tool code" />
-          <div className="row actions">
-            <span className="muted">Edits become a new proposal, checked and tested again from scratch.</span>
-            <button className="secondary" disabled={busy !== undefined || code === b.code} onClick={() => void act("revise", () => studioApi.revise(view, code))}>
-              {busy === "revise" ? "Checking..." : "Check as a revision"}
+      <div className="node-detail">
+        <NodeHead title={n.title} by={n.by} explain={n.explain} />
+
+        {(node === "need" || node === "task") && (
+          <>
+            <p className="goaltext">{r.need ?? b.description}</p>
+            {r.notes.map((x) => (
+              <p key={x} className="muted note">
+                {x}
+              </p>
+            ))}
+          </>
+        )}
+
+        {node === "registry" && (
+          <>
+            {(r.matches ?? []).length === 0 ? (
+              <p className="muted">Nothing in CapabilityRegistry came close, so the factory built a new tool.</p>
+            ) : (
+              <ul className="kv">
+                {(r.matches ?? []).map((m) => (
+                  <li key={`${m.capabilityId}@${m.version}`}>
+                    <span>
+                      <strong>{m.capabilityId}</strong>@{m.version} <span className="muted">{m.title !== m.capabilityId ? m.title : ""}</span>
+                    </span>
+                    <span className={m.score >= 0.6 ? "okmark" : "muted"}>{Math.round(m.score * 100)}% match</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {r.notes.map((x) => (
+              <p key={x} className="muted note">
+                {x}
+              </p>
+            ))}
+          </>
+        )}
+
+        {(node === "generator" || node === "compiler") && (
+          <ul className="kv">
+            <li>
+              <span>Written by</span>
+              <span>
+                {label}
+                {b.generator.model ? ` (${b.generator.model})` : ""}
+              </span>
+            </li>
+            <li>
+              <span>Generator</span>
+              <code>{b.generator.name}</code>
+            </li>
+            <li>
+              <span>Permissions</span>
+              <span>{b.permissions.requiredPermissions.join(", ") || "none"}</span>
+            </li>
+            <li>
+              <span>Network</span>
+              <span>{b.permissions.network}</span>
+            </li>
+            <li>
+              <span>Secrets</span>
+              <span>{b.permissions.secrets}</span>
+            </li>
+            {r.kind === "workflow" && b.workflow && (
+              <li>
+                <span>Taken out of the task</span>
+                <span>
+                  {Object.entries(b.workflow.provenance.stripped)
+                    .map(([k, v]) => `${v} ${k}`)
+                    .join(", ") || "nothing private found"}
+                </span>
+              </li>
+            )}
+          </ul>
+        )}
+
+        {node === "bundle" && (
+          <>
+            <nav className="tabs subtabs" aria-label="Bundle contents">
+              {(
+                [
+                  ["code", r.kind === "tool" ? "Code" : "Steps"],
+                  ["schemas", r.kind === "tool" ? "Schemas & tests" : "Parameters & outputs"],
+                  ["docs", "Docs & skill"],
+                ] as const
+              ).map(([id, text]) => (
+                <button key={id} className={bundleTab === id ? "tab on" : "tab"} onClick={() => setBundleTab(id)} aria-current={bundleTab === id}>
+                  {text}
+                </button>
+              ))}
+            </nav>
+            {bundleTab === "code" && r.kind === "tool" && (
+              <>
+                <textarea className="code" rows={20} value={code} onChange={(e) => setCode(e.target.value)} spellCheck={false} aria-label="Tool code" />
+                <div className="row actions">
+                  <span className="muted">Edits become a new proposal, checked and tested again from scratch.</span>
+                  <button className="secondary" disabled={busy !== undefined || code === b.code} onClick={() => void act("revise", () => studioApi.revise(view, code))}>
+                    {busy === "revise" ? "Checking..." : "Check as a revision"}
+                  </button>
+                </div>
+              </>
+            )}
+            {bundleTab === "code" && r.kind === "workflow" && b.workflow && (
+              <>
+                <h3>Goal template</h3>
+                <p className="goaltext">{b.workflow.goalTemplate}</p>
+                <h3>Fixed steps</h3>
+                <ol className="how">
+                  {b.workflow.steps.map((st) => (
+                    <li key={st.id}>
+                      <strong>
+                        {st.capability}@{st.version}
+                      </strong>{" "}
+                      {st.purpose} <code>{JSON.stringify(st.input)}</code>
+                    </li>
+                  ))}
+                </ol>
+              </>
+            )}
+            {bundleTab === "schemas" && (
+              <div className="cols">
+                <div>
+                  <h3>{r.kind === "tool" ? "Input schema" : "Parameters"}</h3>
+                  <pre>{JSON.stringify(r.kind === "tool" ? b.inputSchema : b.workflow?.parameters, null, 2)}</pre>
+                </div>
+                <div>
+                  <h3>{r.kind === "tool" ? "Output schema" : "Outputs"}</h3>
+                  <pre>{JSON.stringify(r.kind === "tool" ? b.outputSchema : b.workflow?.outputs, null, 2)}</pre>
+                </div>
+                {r.kind === "tool" && (
+                  <div className="span">
+                    <h3>Generated tests</h3>
+                    <pre>{JSON.stringify(b.tests, null, 2)}</pre>
+                  </div>
+                )}
+              </div>
+            )}
+            {bundleTab === "docs" && (
+              <div className="cols">
+                <div>
+                  <h3>Docs</h3>
+                  <pre className="prose">{b.docs}</pre>
+                </div>
+                <div>
+                  <h3>Skill instructions for agents</h3>
+                  <pre className="prose">{b.skill}</pre>
+                </div>
+              </div>
+            )}
+          </>
+        )}
+
+        {node === "checks" && <ChecksList checks={r.kind === "tool" ? r.checks.filter((c) => c.id !== QUARANTINE_CHECK) : r.checks} />}
+
+        {node === "quarantine" && (
+          <>
+            <ChecksList checks={r.checks.filter((c) => c.id === QUARANTINE_CHECK)} />
+            <QuarantineView q={r.quarantine} />
+            {!r.quarantine?.ran && status && !status.sandbox && <p className="muted">This backend has no isolated sandbox right now, so the tests could not run and the proposal cannot be approved.</p>}
+          </>
+        )}
+
+        {node === "review" && (
+          <>
+            {r.review ? (
+              <p className="muted">
+                {r.review.decision === "approved" ? "Approved" : "Rejected"} by {short(r.review.by, 6)} at {new Date(r.review.at).toLocaleString()}
+                {r.review.note ? `: ${r.review.note}` : ""}
+              </p>
+            ) : (
+              <p className="muted">{r.status === "failed-checks" ? "A proposal can be approved only when every check passed. Open the stopped stage to see why." : "Read the bundle and the sandbox results, then decide below."}</p>
+            )}
+          </>
+        )}
+
+        {node === "sign" && (
+          <>
+            <p className="muted">
+              {r.publication ? "The manifest as signed, published and stored on chain." : "What the provider will sign (ML-DSA-87, domain qorax:manifest:v1). It reviews and re-tests the bundle itself first."}
+            </p>
+            <pre>{JSON.stringify(manifestPreview, null, 2)}</pre>
+          </>
+        )}
+
+        {node === "chain" && (r.publication ? <PublicationView p={r.publication} /> : <p className="muted">Not published yet. Publishing stores the bundle in DeliverableData (keyed by its sha-256) and the signed manifest in CapabilityRegistry, from your wallet.</p>)}
+
+        {node === "market" && (
+          <ul className="kv">
+            <li>
+              <span>Resource</span>
+              <code>/x402/{b.capabilityId}</code>
+            </li>
+            <li>
+              <span>Price</span>
+              <span>{r.kind === "tool" ? `${r.priceQor} QOR per call` : "0: each step is paid to its own provider"}</span>
+            </li>
+            <li>
+              <span>Schemes</span>
+              <span>qorechain-exact (L1) · qorechain-l2 (QoreAgent L2)</span>
+            </li>
+            <li>
+              <span>Paid to</span>
+              <span>{status?.creator ? <AddressChip address={status.creator} label="you" /> : "you"}</span>
+            </li>
+            <li>
+              <span>State</span>
+              <span>{r.publication ? "live: agents can discover and pay for it now" : "not live until it is published"}</span>
+            </li>
+          </ul>
+        )}
+      </div>
+
+      <div className="review-bar">
+        <h3>Review</h3>
+        {(r.status === "checked" || r.status === "failed-checks") && (
+          <div className="review">
+            <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Note (optional)" maxLength={500} aria-label="Review note" />
+            <button className="primary" disabled={r.status !== "checked" || busy !== undefined} onClick={() => void act("approve", () => studioApi.approve(view, note))}>
+              {busy === "approve" ? "Approving..." : "Approve"}
+            </button>
+            <button className="secondary" disabled={busy !== undefined} onClick={() => void act("reject", () => studioApi.reject(view, note))}>
+              Reject
             </button>
           </div>
-        </>
-      )}
-      {tab === "code" && r.kind === "workflow" && b.workflow && (
-        <>
-          <h3>Goal template</h3>
-          <p className="goaltext">{b.workflow.goalTemplate}</p>
-          <h3>Fixed steps</h3>
-          <ol className="how">
-            {b.workflow.steps.map((s) => (
-              <li key={s.id}>
-                <strong>
-                  {s.capability}@{s.version}
-                </strong>{" "}
-                {s.purpose} <code>{JSON.stringify(s.input)}</code>
-              </li>
-            ))}
-          </ol>
-          <h3>Taken out of the task</h3>
+        )}
+        {r.status === "failed-checks" && <p className="muted">A proposal can be approved only when every check passed.</p>}
+        {r.status === "approved" && (
+          <div className="review">
+            <button className="primary" disabled={busy !== undefined} onClick={() => void act("publish", () => studioApi.publish(view))}>
+              {busy === "publish" ? "Signing and publishing on chain..." : "Publish to CapabilityRegistry"}
+            </button>
+            <span className="muted">The gateway reviews and signs as the provider; your wallet stores the bundle and sends the publish transaction.</span>
+          </div>
+        )}
+        {(r.status === "published" || r.status === "rejected") && r.review && (
           <p className="muted">
-            {Object.entries(b.workflow.provenance.stripped)
-              .map(([k, v]) => `${v} ${k}`)
-              .join(", ") || "nothing private found"}
+            {r.review.decision === "approved" ? "Approved" : "Rejected"} by {short(r.review.by, 6)} at {new Date(r.review.at).toLocaleString()}
+            {r.review.note ? `: ${r.review.note}` : ""}
           </p>
-        </>
-      )}
-      {tab === "schemas" && (
-        <div className="cols">
-          <div>
-            <h3>{r.kind === "tool" ? "Input schema" : "Parameters"}</h3>
-            <pre>{JSON.stringify(r.kind === "tool" ? b.inputSchema : b.workflow?.parameters, null, 2)}</pre>
-          </div>
-          <div>
-            <h3>{r.kind === "tool" ? "Output schema" : "Outputs"}</h3>
-            <pre>{JSON.stringify(r.kind === "tool" ? b.outputSchema : b.workflow?.outputs, null, 2)}</pre>
-          </div>
-          {r.kind === "tool" && (
-            <div className="span">
-              <h3>Generated tests</h3>
-              <pre>{JSON.stringify(b.tests, null, 2)}</pre>
-            </div>
-          )}
-        </div>
-      )}
-      {tab === "manifest" && (
-        <>
-          <p className="muted">
-            {r.publication ? "The manifest as published and stored on chain." : "What the provider will sign (ML-DSA-87, domain qorax:manifest:v1). It reviews and re-tests the bundle itself first."}
-          </p>
-          <pre>{JSON.stringify(manifestPreview, null, 2)}</pre>
-        </>
-      )}
-      {tab === "docs" && (
-        <div className="cols">
-          <div>
-            <h3>Docs</h3>
-            <pre className="prose">{b.docs}</pre>
-          </div>
-          <div>
-            <h3>Skill instructions for agents</h3>
-            <pre className="prose">{b.skill}</pre>
-          </div>
-        </div>
-      )}
-
-      <h3>Review</h3>
-      {r.review && (
-        <p className="muted">
-          {r.review.decision === "approved" ? "Approved" : "Rejected"} by {short(r.review.by, 6)} at {new Date(r.review.at).toLocaleString()}
-          {r.review.note ? `: ${r.review.note}` : ""}
-        </p>
-      )}
-      {(r.status === "checked" || r.status === "failed-checks") && (
-        <div className="review">
-          <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Note (optional)" maxLength={500} aria-label="Review note" />
-          <button className="primary" disabled={r.status !== "checked" || busy !== undefined} onClick={() => void act("approve", () => studioApi.approve(view, note))}>
-            {busy === "approve" ? "Approving..." : "Approve"}
-          </button>
-          <button className="secondary" disabled={busy !== undefined} onClick={() => void act("reject", () => studioApi.reject(view, note))}>
-            Reject
-          </button>
-        </div>
-      )}
-      {r.status === "failed-checks" && <p className="muted">A proposal can be approved only when every check passed.</p>}
-      {r.status === "approved" && (
-        <div className="review">
-          <button className="primary" disabled={busy !== undefined} onClick={() => void act("publish", () => studioApi.publish(view))}>
-            {busy === "publish" ? "Signing and publishing on chain..." : "Publish to CapabilityRegistry"}
-          </button>
-          <span className="muted">The gateway reviews and signs as the provider; your wallet stores the bundle and sends the publish transaction.</span>
-        </div>
-      )}
+        )}
+      </div>
       {steps && (
         <ol className="how">
-          {steps.map((s) => (
-            <li key={s}>{s}</li>
+          {steps.map((x) => (
+            <li key={x}>{x}</li>
           ))}
         </ol>
       )}
-      {r.publication && <PublicationView p={r.publication} />}
       {error && (
         <div className="banner bad">
           {error.message}
