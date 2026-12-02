@@ -1,0 +1,402 @@
+{
+  "network": "qorechain-diana",
+  "evmChainId": 9800,
+  "evidence": [
+    {
+      "at": "2026-12-01T21:17:53.880Z",
+      "step": "deploy window",
+      "account": "owner",
+      "tx": "F6F5708C908DA85E3DDA20B50BF3D88237AF8764AEF5E5E519F73E8096C441E0",
+      "url": "https://explore.qore.network/tx/F6F5708C908DA85E3DDA20B50BF3D88237AF8764AEF5E5E519F73E8096C441E0",
+      "costWei": "120000000000000000",
+      "status": "window",
+      "note": "unscoped (contract creation)"
+    },
+    {
+      "at": "2026-12-01T21:17:57.051Z",
+      "step": "deploy qUSD",
+      "account": "owner",
+      "tx": "0xd1530f26770ecba7ca7b0c01395bc5d00eec3f6492bfd15e5034fec70b5f2133",
+      "url": "https://explore.qore.network/tx/0xd1530f26770ecba7ca7b0c01395bc5d00eec3f6492bfd15e5034fec70b5f2133",
+      "gasUsed": "796747",
+      "costWei": "89634037500000000",
+      "status": "success",
+      "note": "0x9B2C181a2d2790292C21b248237b131AfDd7ebE1"
+    },
+    {
+      "at": "2026-12-01T21:18:00.163Z",
+      "step": "deploy qETH",
+      "account": "owner",
+      "tx": "0x36918b4b5c212497fa55a9891679b0dba97f2bfdecc8fec184833e239affee3d",
+      "url": "https://explore.qore.network/tx/0x36918b4b5c212497fa55a9891679b0dba97f2bfdecc8fec184833e239affee3d",
+      "gasUsed": "796711",
+      "costWei": "89629987500000000",
+      "status": "success",
+      "note": "0x752645E62F049D17a95eba7A6E5c38D50dd14090"
+    },
+    {
+      "at": "2026-12-01T21:18:03.354Z",
+      "step": "deploy QoreAMM qETH/qUSD",
+      "account": "owner",
+      "tx": "0x4ac6e674ae12890577873535ea157f7560274948d76de6dcb0beba95e607b304",
+      "url": "https://explore.qore.network/tx/0x4ac6e674ae12890577873535ea157f7560274948d76de6dcb0beba95e607b304",
+      "gasUsed": "1559977",
+      "costWei": "175497412500000000",
+      "status": "success",
+      "note": "0xA0b6DDF5900D983BcEC923198244c4c46B5a4505"
+    },
+    {
+      "at": "2026-12-01T21:18:06.510Z",
+      "step": "deploy QoreOracle",
+      "account": "owner",
+      "tx": "0xb812d9d00a9d50cb78ea944eab0a606dc7746404df390b4f8ea80699e1273739",
+      "url": "https://explore.qore.network/tx/0xb812d9d00a9d50cb78ea944eab0a606dc7746404df390b4f8ea80699e1273739",
+      "gasUsed": "1137311",
+      "costWei": "127947487500000000",
+      "status": "success",
+      "note": "0x8537015645c1e47F36038d13199093a39aD92Ea4"
+    },
+    {
+      "at": "2026-12-01T21:18:08.839Z",
+      "step": "deploy AgentVaultFactory",
+      "account": "owner",
+      "tx": "0x179278ad58f23b60b4792f93a4fb8117be0b1468cd91391c2306c0d9db2d750c",
+      "url": "https://explore.qore.network/tx/0x179278ad58f23b60b4792f93a4fb8117be0b1468cd91391c2306c0d9db2d750c",
+      "gasUsed": "2063751",
+      "costWei": "232171987500000000",
+      "status": "success",
+      "note": "0xE38758E5711f8e50125A94e5eEE47152f95eBC77"
+    },
+    {
+      "at": "2026-12-01T21:18:36.388Z",
+      "step": "seed window",
+      "account": "owner",
+      "tx": "765E4F4913B0AE64E9F5842344811C33169454964ED12CCB64C1047161232EF4",
+      "url": "https://explore.qore.network/tx/765E4F4913B0AE64E9F5842344811C33169454964ED12CCB64C1047161232EF4",
+      "costWei": "120000000000000000",
+      "status": "window",
+      "note": "targets 0x752645…, 0x9B2C18…, 0xA0b6DD…, 0x853701…, 0xE38758…, 0x2deF20…"
+    },
+    {
+      "at": "2026-12-01T21:18:39.979Z",
+      "step": "mint qETH to owner (test token)",
+      "account": "owner",
+      "tx": "0x78794cd194c8e0fa7c600d07a0302d1812128b695c76e3f52f5f88bcaa5dea51",
+      "url": "https://explore.qore.network/tx/0x78794cd194c8e0fa7c600d07a0302d1812128b695c76e3f52f5f88bcaa5dea51",
+      "gasUsed": "68556",
+      "costWei": "7712550000000000",
+      "status": "success"
+    },
+    {
+      "at": "2026-12-01T21:18:43.258Z",
+      "step": "mint qUSD to owner (test token)",
+      "account": "owner",
+      "tx": "0x90fde62794ff41ca9431639e989f92757463b6ba30e981d812dc029e284d4353",
+      "url": "https://explore.qore.network/tx/0x90fde62794ff41ca9431639e989f92757463b6ba30e981d812dc029e284d4353",
+      "gasUsed": "68568",
+      "costWei": "7713900000000000",
+      "status": "success"
+    },
+    {
+      "at": "2026-12-01T21:18:45.383Z",
+      "step": "approve QoreAMM qETH",
+      "account": "owner",
+      "tx": "0xedbb09952bcb793f093264ed0f30caad670fb30a402a70e84d8c02869d764749",
+      "url": "https://explore.qore.network/tx/0xedbb09952bcb793f093264ed0f30caad670fb30a402a70e84d8c02869d764749",
+      "gasUsed": "46723",
+      "costWei": "5256337500000000",
+      "status": "success"
+    },
+    {
+      "at": "2026-12-01T21:18:48.715Z",
+      "step": "approve QoreAMM qUSD",
+      "account": "owner",
+      "tx": "0x2709eb7f6547d4b72cc13fffbb02f5d29970431c34d68a47ec1b8ff9b634e866",
+      "url": "https://explore.qore.network/tx/0x2709eb7f6547d4b72cc13fffbb02f5d29970431c34d68a47ec1b8ff9b634e866",
+      "gasUsed": "46723",
+      "costWei": "5256337500000000",
+      "status": "success"
+    },
+    {
+      "at": "2026-12-01T21:18:52.144Z",
+      "step": "addLiquidity",
+      "account": "owner",
+      "tx": "0x26e8e9733ca120c46b072b788cad2c15b54dfc2804c3ae0688dab7772afd20f7",
+      "url": "https://explore.qore.network/tx/0x26e8e9733ca120c46b072b788cad2c15b54dfc2804c3ae0688dab7772afd20f7",
+      "gasUsed": "239152",
+      "costWei": "26904600000000000",
+      "status": "success",
+      "note": "200 qETH + 335182 qUSD at 1675.91"
+    },
+    {
+      "at": "2026-12-01T21:18:54.777Z",
+      "step": "oracle push (live report)",
+      "account": "owner",
+      "tx": "0x7ba02187180d1e3e205b35d712155a5509c2a93b88ef03849b48c4c1573c32da",
+      "url": "https://explore.qore.network/tx/0x7ba02187180d1e3e205b35d712155a5509c2a93b88ef03849b48c4c1573c32da",
+      "gasUsed": "317149",
+      "costWei": "35679262500000000",
+      "status": "success",
+      "note": "ETH/USD 1675.91 round 1796159909197"
+    },
+    {
+      "at": "2026-12-01T21:18:58.179Z",
+      "step": "createVault",
+      "account": "owner",
+      "tx": "0xc81eebabb4bfa2e3364d89edec976f519ae9afc9522267babd4bc688401bb745",
+      "url": "https://explore.qore.network/tx/0xc81eebabb4bfa2e3364d89edec976f519ae9afc9522267babd4bc688401bb745",
+      "gasUsed": "1804214",
+      "costWei": "202974075000000000",
+      "status": "success",
+      "note": "0x2deF20F3914cd43A665FC32Cf575908e0241e123"
+    },
+    {
+      "at": "2026-12-01T21:19:04.870Z",
+      "step": "approve vault qETH",
+      "account": "owner",
+      "tx": "0xfa0dd0c4aa6d438892f5db1136c62b480e273f47f0ced89e17ce1a2f85151fcd",
+      "url": "https://explore.qore.network/tx/0xfa0dd0c4aa6d438892f5db1136c62b480e273f47f0ced89e17ce1a2f85151fcd",
+      "gasUsed": "46411",
+      "costWei": "5221237500000000",
+      "status": "success"
+    },
+    {
+      "at": "2026-12-01T21:19:05.149Z",
+      "step": "deposit qETH",
+      "account": "owner",
+      "tx": "0x30e18e061280a87dbd08d3458207ba1a9347e143ed6283b53e3407e5c25c74a3",
+      "url": "https://explore.qore.network/tx/0x30e18e061280a87dbd08d3458207ba1a9347e143ed6283b53e3407e5c25c74a3",
+      "gasUsed": "60123",
+      "costWei": "6763837500000000",
+      "status": "success",
+      "note": "5 qETH"
+    },
+    {
+      "at": "2026-12-01T21:19:11.924Z",
+      "step": "approve vault qUSD",
+      "account": "owner",
+      "tx": "0x6a1a67eefd2fca3faaff66961bc6e5a7701fbba7318d756c37a884fede7355d6",
+      "url": "https://explore.qore.network/tx/0x6a1a67eefd2fca3faaff66961bc6e5a7701fbba7318d756c37a884fede7355d6",
+      "gasUsed": "46435",
+      "costWei": "5223937500000000",
+      "status": "success"
+    },
+    {
+      "at": "2026-12-01T21:19:12.198Z",
+      "step": "deposit qUSD",
+      "account": "owner",
+      "tx": "0xe6a3b405e5897d552b3516176fa93ba4011a59e9a60e6921a80df6e9f9bee2a4",
+      "url": "https://explore.qore.network/tx/0xe6a3b405e5897d552b3516176fa93ba4011a59e9a60e6921a80df6e9f9bee2a4",
+      "gasUsed": "60147",
+      "costWei": "6766537500000000",
+      "status": "success",
+      "note": "10000 qUSD"
+    },
+    {
+      "at": "2026-12-01T21:19:14.704Z",
+      "step": "setMandate",
+      "account": "owner",
+      "tx": "0xbf58ee4ba5fbce7548f24a3ea4c868e3201c1fd13a7289d618f1be57242da310",
+      "url": "https://explore.qore.network/tx/0xbf58ee4ba5fbce7548f24a3ea4c868e3201c1fd13a7289d618f1be57242da310",
+      "gasUsed": "276664",
+      "costWei": "31124700000000000",
+      "status": "success",
+      "note": "executor agent 0x08859398f6A192e38Be5197fD51cceBF81e56219, 1000/tx 3000/day qUSD, 150 bps, cash out below 1340.728"
+    },
+    {
+      "at": "2026-12-01T21:20:22.874Z",
+      "step": "simulated market trade",
+      "account": "owner",
+      "tx": "0xac0b3c596597ccabbd74d656d1947b5981cf8e7d31b69e0a675dca1df507721d",
+      "url": "https://explore.qore.network/tx/0xac0b3c596597ccabbd74d656d1947b5981cf8e7d31b69e0a675dca1df507721d",
+      "gasUsed": "103689",
+      "costWei": "11665012500000000",
+      "status": "success",
+      "note": "buy qETH 494.728632"
+    },
+    {
+      "at": "2026-12-01T21:20:38.101Z",
+      "step": "owner window (market trades)",
+      "account": "owner",
+      "tx": "BAB0C05251FF2DCD62543BA7889272B2FA781318BA538F82DE806259BB67ACF1",
+      "url": "https://explore.qore.network/tx/BAB0C05251FF2DCD62543BA7889272B2FA781318BA538F82DE806259BB67ACF1",
+      "costWei": "120000000000000000",
+      "status": "window",
+      "note": "targets 0xA0b6DD…, 0x752645…, 0x9B2C18…"
+    },
+    {
+      "at": "2026-12-01T21:20:41.836Z",
+      "step": "simulated market trade",
+      "account": "owner",
+      "tx": "0xd9c29007b0ae5ff5589d56c58f9e5a3642d86383d428c3090dec80d4d3963dc4",
+      "url": "https://explore.qore.network/tx/0xd9c29007b0ae5ff5589d56c58f9e5a3642d86383d428c3090dec80d4d3963dc4",
+      "gasUsed": "86580",
+      "costWei": "9740250000000000",
+      "status": "success",
+      "note": "sell qETH 0.4412"
+    },
+    {
+      "at": "2026-12-01T21:20:59.951Z",
+      "step": "simulated market trade",
+      "account": "owner",
+      "tx": "0x3374d6ff8579267d1e4b87374d4ff75a23cc3cef37c5503e8b10d1bb1792cf60",
+      "url": "https://explore.qore.network/tx/0x3374d6ff8579267d1e4b87374d4ff75a23cc3cef37c5503e8b10d1bb1792cf60",
+      "gasUsed": "86601",
+      "costWei": "9742612500000000",
+      "status": "success",
+      "note": "buy qETH 1854.698237"
+    },
+    {
+      "at": "2026-12-01T21:21:23.342Z",
+      "step": "agent window (vault only)",
+      "account": "agent",
+      "tx": "61D84E52A4E21EC443B639B6AD908455A640B3C83C9B974F5C565AC6729FA93F",
+      "url": "https://explore.qore.network/tx/61D84E52A4E21EC443B639B6AD908455A640B3C83C9B974F5C565AC6729FA93F",
+      "costWei": "120000000000000000",
+      "status": "window",
+      "note": "targets 0x2deF20…"
+    },
+    {
+      "at": "2026-12-01T21:21:27.642Z",
+      "step": "agent rebalance (mandated)",
+      "account": "agent",
+      "tx": "0xfad8a3d1e57c2fea622643f8e7fa55a6d2f13df06e418ebb7ab5c3ad7c140ddb",
+      "url": "https://explore.qore.network/tx/0xfad8a3d1e57c2fea622643f8e7fa55a6d2f13df06e418ebb7ab5c3ad7c140ddb",
+      "gasUsed": "422384",
+      "costWei": "47518200000000000",
+      "status": "success",
+      "note": "sell qETH 0.2978, oracle 1678.65 round 1796160083357"
+    },
+    {
+      "at": "2026-12-01T21:24:37.182Z",
+      "step": "publish window (AgentRegistry + CapabilityRegistry)",
+      "account": "owner",
+      "tx": "F5BB4DF5CF9873E03572B51AF29A4FFCC2CB96431FF2512EE670B8699DB6A170",
+      "url": "https://explore.qore.network/tx/F5BB4DF5CF9873E03572B51AF29A4FFCC2CB96431FF2512EE670B8699DB6A170",
+      "costWei": "120000000000000000",
+      "status": "window",
+      "note": "pnpm registry:publish --only oracle.price,pool.snapshot; window fee 0.12 QOR, as for every window"
+    },
+    {
+      "at": "2026-12-01T21:24:37.533Z",
+      "step": "publish oracle.price@1.0.0",
+      "account": "owner",
+      "tx": "0x98bf72dd92e9cebba73f6c31cf3a55ff8836115a40281d9fb5c94dfab818b7af",
+      "url": "https://explore.qore.network/tx/0x98bf72dd92e9cebba73f6c31cf3a55ff8836115a40281d9fb5c94dfab818b7af",
+      "gasUsed": "1184352",
+      "costWei": "133239600000000000",
+      "status": "success",
+      "note": "manifest 0xcaebdfc9...822a; the gateway's ML-DSA-87 signature verified on chain"
+    },
+    {
+      "at": "2026-12-01T21:24:37.807Z",
+      "step": "publish pool.snapshot@1.0.0",
+      "account": "owner",
+      "tx": "0x22ca6beb0bf918cfe6c32a4a95d939821bd5b5c58fb2bb54abb520f659387a1c",
+      "url": "https://explore.qore.network/tx/0x22ca6beb0bf918cfe6c32a4a95d939821bd5b5c58fb2bb54abb520f659387a1c",
+      "gasUsed": "1161784",
+      "costWei": "130700700000000000",
+      "status": "success",
+      "note": "manifest 0x9c6712ea...88c5; the gateway's ML-DSA-87 signature verified on chain"
+    },
+    {
+      "at": "2026-12-01T22:37:42.237Z",
+      "step": "owner window (market trades)",
+      "account": "owner",
+      "tx": "87E6BE98CD108B990F8A93A73AE1EA5D8467B356FD4D13C9683237197120FE1B",
+      "url": "https://explore.qore.network/tx/87E6BE98CD108B990F8A93A73AE1EA5D8467B356FD4D13C9683237197120FE1B",
+      "costWei": "120000000000000000",
+      "status": "window",
+      "note": "targets 0xA0b6DD…, 0x752645…, 0x9B2C18…"
+    },
+    {
+      "at": "2026-12-01T22:37:45.455Z",
+      "step": "simulated market trade",
+      "account": "owner",
+      "tx": "0xe7ab651fc445c2ac6c5df4a0568db276734fa2a188ccf7effe689e714c937863",
+      "url": "https://explore.qore.network/tx/0xe7ab651fc445c2ac6c5df4a0568db276734fa2a188ccf7effe689e714c937863",
+      "gasUsed": "86592",
+      "costWei": "9741600000000000",
+      "status": "success",
+      "note": "sell qETH 0.4317"
+    },
+    {
+      "at": "2026-12-01T22:39:50.681Z",
+      "step": "simulated market trade",
+      "account": "owner",
+      "tx": "0x7b9676a4380631832635652d49cb1a532a4a25c5ecbf9e70849a2f486632504c",
+      "url": "https://explore.qore.network/tx/0x7b9676a4380631832635652d49cb1a532a4a25c5ecbf9e70849a2f486632504c",
+      "gasUsed": "86589",
+      "costWei": "9741262500000000",
+      "status": "success",
+      "note": "buy qETH 325.559353"
+    },
+    {
+      "at": "2026-12-02T03:13:29.951Z",
+      "step": "simulated market trade",
+      "account": "owner",
+      "tx": "0xf4b671d52818a58b820c4b11ad1a7260305d6d217e1b4633dd1233cebc4f3bfb",
+      "url": "https://explore.qore.network/tx/0xf4b671d52818a58b820c4b11ad1a7260305d6d217e1b4633dd1233cebc4f3bfb",
+      "gasUsed": "86589",
+      "costWei": "9741262500000000",
+      "status": "success",
+      "note": "buy qETH 571.83796"
+    },
+    {
+      "at": "2026-12-02T03:14:58.624Z",
+      "step": "simulated market trade",
+      "account": "owner",
+      "tx": "0x391b8690f5d882f1d24e136264e80b6cb85f0e9e0da4838353615412a54b2943",
+      "url": "https://explore.qore.network/tx/0x391b8690f5d882f1d24e136264e80b6cb85f0e9e0da4838353615412a54b2943",
+      "gasUsed": "86592",
+      "costWei": "9741600000000000",
+      "status": "success",
+      "note": "sell qETH 0.1133"
+    },
+    {
+      "at": "2026-12-02T03:16:06.838Z",
+      "step": "simulated market trade",
+      "account": "owner",
+      "tx": "0x12c07fd9e4bcf09b3fd01723dc5ad2b3e2fc1207aaea98b78db00cacb983afda",
+      "url": "https://explore.qore.network/tx/0x12c07fd9e4bcf09b3fd01723dc5ad2b3e2fc1207aaea98b78db00cacb983afda",
+      "gasUsed": "86589",
+      "costWei": "9741262500000000",
+      "status": "success",
+      "note": "buy qETH 330.023252"
+    },
+    {
+      "at": "2026-12-02T03:18:11.058Z",
+      "step": "simulated market trade",
+      "account": "owner",
+      "tx": "0x178355c6283e6e43df055733151ea674ec3079085ec054e3962044693bd794f6",
+      "url": "https://explore.qore.network/tx/0x178355c6283e6e43df055733151ea674ec3079085ec054e3962044693bd794f6",
+      "gasUsed": "86592",
+      "costWei": "9741600000000000",
+      "status": "success",
+      "note": "sell qETH 0.5005"
+    }
+  ],
+  "deployer": "0xE60EAAa4240b2eb3a3a9325e813Def12f3e632d4",
+  "deployedAt": "2026-12-01T21:18:08.847Z",
+  "compiler": "solc 0.8.28, optimizer 200 runs (hardhat production profile)",
+  "fromBlock": "11109066",
+  "pair": "ETH/USD",
+  "oracleProviderAgentId": "2",
+  "oracleMaxAge": 600,
+  "contracts": {
+    "qusd": "0x9B2C181a2d2790292C21b248237b131AfDd7ebE1",
+    "qeth": "0x752645E62F049D17a95eba7A6E5c38D50dd14090",
+    "amm": "0xA0b6DDF5900D983BcEC923198244c4c46B5a4505",
+    "oracle": "0x8537015645c1e47F36038d13199093a39aD92Ea4",
+    "vaultFactory": "0xE38758E5711f8e50125A94e5eEE47152f95eBC77"
+  },
+  "deployTxs": {
+    "qUSD": "0xd1530f26770ecba7ca7b0c01395bc5d00eec3f6492bfd15e5034fec70b5f2133",
+    "qETH": "0x36918b4b5c212497fa55a9891679b0dba97f2bfdecc8fec184833e239affee3d",
+    "QoreAMM qETH/qUSD": "0x4ac6e674ae12890577873535ea157f7560274948d76de6dcb0beba95e607b304",
+    "QoreOracle": "0xb812d9d00a9d50cb78ea944eab0a606dc7746404df390b4f8ea80699e1273739",
+    "AgentVaultFactory": "0x179278ad58f23b60b4792f93a4fb8117be0b1468cd91391c2306c0d9db2d750c"
+  },
+  "ownerVault": "0x2deF20F3914cd43A665FC32Cf575908e0241e123",
+  "marketBot": "0xb8EF6516EEAb6c04A420F15263aF3fD57456c533"
+}

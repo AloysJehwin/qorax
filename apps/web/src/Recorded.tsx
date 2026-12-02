@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { PROOFS, RECORDED_EVENTS, TASK, address, ESCROW, type RecordedEvent } from "./recorded.ts";
+import { PROOFS, RECORDED_EVENTS, TASK, ESCROW } from "./recorded.ts";
+import { AddressChip, GlassPanel, Hash, LiveFeed, PageHeader, Pill, PqBadge, Shell, TxLink, type FeedItem } from "./ui/index.ts";
 
 /** ?gateway=https://... overrides the build-time default, so a hosted page can reach any gateway. */
 const GATEWAY =
@@ -43,6 +44,9 @@ const PERMISSIONS = {
   denied: ["Read raw API keys or your recovery phrase", "Pay unapproved recipients through the escrow", "Act after the task expires", "Grant itself more permissions"],
 };
 
+const TONE: Record<string, FeedItem["tone"]> = { grant: "ok", invoke: "ok", settled: "ok", receipt: "accent", redacted: "warn", blocked: "bad", refused: "bad", error: "bad" };
+
+/** Shown when no control API answers: a recorded testnet run, or a live gateway's audit stream. */
 export function Recorded() {
   const [mode, setMode] = useState<Mode>("connecting");
   const [events, setEvents] = useState<AuditEvent[]>([]);
@@ -71,26 +75,43 @@ export function Recorded() {
     };
   }, []);
 
-  const statusText = mode === "live" ? "live gateway" : mode === "recorded" ? "recorded testnet run" : "connecting...";
+  const items: FeedItem[] =
+    mode === "live"
+      ? events
+          .slice()
+          .reverse()
+          .map((e) => ({ id: String(e.id), at: e.at, kind: e.kind, tone: TONE[e.kind], title: e.message }))
+      : RECORDED_EVENTS.map((e, i) => ({
+          id: String(i),
+          stamp: <span className="hash">#{String(i + 1).padStart(2, "0")}</span>,
+          kind: e.kind,
+          tone: TONE[e.kind],
+          title: e.message,
+          meta: (
+            <>
+              {(e.kind === "receipt" || e.kind === "settled") && <PqBadge text={e.kind === "settled" ? "✓ verified on chain by pqcVerify" : "signed by the gateway"} state={e.kind === "settled" ? "verified" : "pending"} />}
+              {e.link && <TxLink href={e.link} label="transaction" />}
+            </>
+          ),
+        }));
 
   return (
-    <div className="shell">
-      <header>
-        <h1>Qorax</h1>
-        <p className="tag">Agents own permissions, not secrets.</p>
-        <span className={`status ${mode}`}>{statusText}</span>
-      </header>
+    <Shell footer={null}>
+      <PageHeader
+        eyebrow="Qorax · Build Before Q-Day"
+        title="Agents own permissions, not secrets"
+        meta={
+          <Pill tone={mode === "live" ? "ok" : mode === "recorded" ? "warn" : "neutral"} dot pulse={mode === "live"}>
+            {mode === "live" ? "live gateway" : mode === "recorded" ? "recorded testnet run" : "connecting…"}
+          </Pill>
+        }
+      >
+        An AI agent does paid work on QoreChain without holding your keys, a provider's API key or unbounded spending power. Every limit below is enforced by the
+        chain or the gateway, and every payment is checked on chain against an ML-DSA-87 post-quantum signature.
+      </PageHeader>
 
-      <p className="lede">
-        An AI agent does paid work on QoreChain without holding your keys, a provider's API key or unbounded spending power. Every
-        limit below is enforced by the chain or by the gateway, and every payment is checked on chain with an ML-DSA-87
-        post-quantum signature.
-      </p>
-
-      <main>
-        <section className="card permissions">
-          <h2>Permission card</h2>
-          <p className="muted">Competitor research and presentation</p>
+      <div className="board recorded-grid">
+        <GlassPanel eyebrow="Competitor research and presentation" title="Permission card" className="permissions">
           <h3>Allowed</h3>
           <ul>
             {PERMISSIONS.allowed.map(([what, how]) => (
@@ -106,7 +127,7 @@ export function Recorded() {
               <li key={d}>{d}</li>
             ))}
           </ul>
-          <h3>Tools (paid per call)</h3>
+          <h3>Tools, paid per call</h3>
           <ul>
             {caps.map((c) => (
               <li key={c.id}>
@@ -115,82 +136,45 @@ export function Recorded() {
               </li>
             ))}
           </ul>
-        </section>
+        </GlassPanel>
 
-        <section className="card activity">
-          <div className="row">
-            <h2>{mode === "live" ? "Live activity" : "Activity"}</h2>
-            <span className="muted">
-              {mode === "live"
-                ? `${events.length} events from ${GATEWAY}`
-                : `task ${TASK.slice(0, 10)}... on qorechain-diana`}
-            </span>
-          </div>
-          {mode === "live" ? (
-            <ol>
-              {events
-                .slice()
-                .reverse()
-                .map((e) => (
-                  <li key={e.id} className={`ev ${e.kind}`}>
-                    <time>{new Date(e.at).toLocaleTimeString()}</time>
-                    <span className="kind">{e.kind}</span>
-                    <span className="msg">{e.message}</span>
-                  </li>
-                ))}
-              {events.length === 0 && <li className="muted">Waiting for the agent...</li>}
-            </ol>
-          ) : (
-            <>
-              <p className="muted note">
-                No gateway is reachable from this browser, so this is a recorded run on the QoreChain testnet. Linked entries open
+        <GlassPanel
+          eyebrow={mode === "live" ? `${events.length} events from ${GATEWAY}` : "qorechain-diana"}
+          title={mode === "live" ? "Live activity" : "Activity"}
+          description={
+            mode === "live" ? undefined : (
+              <>
+                No backend is reachable from this browser, so this is a recorded run of task <Hash value={TASK} chars={4} /> on the QoreChain testnet. Linked entries open
                 the transaction in the explorer.
-              </p>
-              <ol>
-                {RECORDED_EVENTS.map((e: RecordedEvent, i) => (
-                  <li key={i} className={`ev ${e.kind}`}>
-                    <time>#{i + 1}</time>
-                    <span className="kind">{e.kind}</span>
-                    <span className="msg">
-                      {e.link ? (
-                        <a href={e.link} target="_blank" rel="noreferrer">
-                          {e.message}
-                        </a>
-                      ) : (
-                        e.message
-                      )}
-                    </span>
-                  </li>
-                ))}
-              </ol>
-            </>
-          )}
-        </section>
-      </main>
+              </>
+            )
+          }
+        >
+          <LiveFeed items={items} label="Agent activity" announce={mode === "live"} empty={<p className="muted">Waiting for the agent…</p>} />
+        </GlassPanel>
+      </div>
 
-      <section className="card proofs">
-        <div className="row">
-          <h2>Proof on QoreChain testnet</h2>
-          <a className="muted" href={address(ESCROW)} target="_blank" rel="noreferrer">
-            TaskEscrow {ESCROW.slice(0, 10)}...
-          </a>
-        </div>
-        <ul>
+      <GlassPanel eyebrow="Proof on QoreChain testnet" title="Keys and contracts" actions={<AddressChip address={ESCROW} label="TaskEscrow" />}>
+        <ul className="proof-list">
           {PROOFS.map((p) => (
             <li key={p.label}>
-              <a href={p.link} target="_blank" rel="noreferrer">
-                {p.label}
-              </a>
-              <span className="muted">{p.detail}</span>
+              <div>
+                <strong>{p.label}</strong>
+                <span className="muted">{p.detail}</span>
+              </div>
+              <TxLink href={p.link} label="open" />
             </li>
           ))}
         </ul>
-      </section>
+      </GlassPanel>
 
-      <footer className="muted">
-        Built for QoreChain Build Before Q-Day · <a href={REPO}>Source on GitHub</a> · To run tasks yourself, start the local stack with{" "}
-        <code>pnpm dev</code> and open <code>http://localhost:5173</code> (the interactive console).
-      </footer>
-    </div>
+      <p className="foot-note">
+        Built for QoreChain Build Before Q-Day ·{" "}
+        <a href={REPO} target="_blank" rel="noreferrer">
+          Source on GitHub
+        </a>{" "}
+        · To run tasks yourself, start the local stack with <code>pnpm dev</code> and open <code>http://localhost:5173</code>.
+      </p>
+    </Shell>
   );
 }

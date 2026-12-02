@@ -14,6 +14,7 @@
     "@noble/curves": "^1.9.7",
     "@qorechain/evm": "0.14.0",
     "@qorechain/qoreseal": "0.1.0",
+    "@qorechain/qoresign": "0.1.0",
     "@qorechain/sdk": "0.14.0",
     "viem": "^2.58.8"
   },

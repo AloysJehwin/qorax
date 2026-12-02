@@ -136,7 +136,13 @@ export async function dockerAvailable(opts: DockerBackendOptions = {}): Promise<
     const img = await execDocker(bin, ["image", "inspect", "--format", "{{.Id}}", image], 10_000);
     if (img.code === 0) return { ok: true };
     detail = img.code === null ? "no answer from docker" : (img.stderr.trim().split("\n")[0] ?? `exit ${img.code}`);
-    if (/no such image/i.test(img.stderr)) break;
+    if (/no such image/i.test(img.stderr)) {
+      // Docker Desktop's containerd image store can answer "no such image" to `image inspect`
+      // for an image that `image ls` lists and `run` starts. Ask by reference before giving up.
+      const ls = await execDocker(bin, ["image", "ls", "--quiet", "--filter", `reference=${image.includes(":") ? image : `${image}:*`}`], 10_000);
+      if (ls.code === 0 && ls.stdout.trim()) return { ok: true };
+      break;
+    }
   }
   return { ok: false, reason: `Docker image "${image}" not available (${detail}): run pnpm sandbox:build-image` };
 }

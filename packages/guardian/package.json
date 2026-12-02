@@ -1,0 +1,25 @@
+{
+  "name": "@qorax/guardian",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Qorax Liquidity Guardian: watcher, analyst, executor and reporter agents acting inside an on-chain mandate, and the API the console reads.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "node --import tsx --test src/*.test.ts",
+    "start": "tsx src/cli.ts"
+  },
+  "dependencies": {
+    "@qorax/core": "workspace:*",
+    "hono": "^4.13.23",
+    "viem": "^2.58.8"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.4",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.3"
+  }
+}

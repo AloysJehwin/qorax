@@ -19,6 +19,9 @@ const SOURCES: Record<string, string[]> = {
   "model.claude": ["apps/gateway/src/model.ts"],
   // The analysis harness and its host-side checks, plus the gateway's dispatch and error mapping.
   "data.analyze": ["packages/sandbox/src/data-analyze.ts", "packages/sandbox/src/analyze-py.ts", "apps/gateway/src/analyze.ts"],
+  // Liquidity Guardian: the capability code and the exact report encoding it signs.
+  "oracle.price": ["apps/gateway/src/defi.ts", "packages/core/src/defi-messages.ts"],
+  "pool.snapshot": ["apps/gateway/src/defi.ts", "packages/core/src/defi.ts"],
 };
 
 const PERMISSIONS: Record<string, string[]> = {
@@ -26,6 +29,8 @@ const PERMISSIONS: Record<string, string[]> = {
   "docs.outline": ["docs.format"],
   "model.claude": ["model.invoke"],
   "data.analyze": ["sandbox.exec"],
+  "oracle.price": ["market.read", "oracle.sign"],
+  "pool.snapshot": ["chain.read", "oracle.sign"],
 };
 
 /** Runtime profiles that differ from the gateway's default (RUNTIME_PROFILE). */
@@ -34,6 +39,18 @@ const RUNTIME_PROFILES: Record<string, string> = {
 };
 
 export const INPUT_SCHEMAS: Record<string, object> = {
+  "oracle.price": {
+    type: "object",
+    properties: { pair: { type: "string", enum: ["ETH/USD"] } },
+  },
+  "pool.snapshot": {
+    type: "object",
+    properties: {
+      sizes: { type: "array", items: { type: "string", pattern: "^\\d+(\\.\\d{1,18})?$" }, maxItems: 5 },
+      recentBlocks: { type: "integer", minimum: 1, maximum: 10000 },
+      maxEvents: { type: "integer", minimum: 0, maximum: 50 },
+    },
+  },
   "data.analyze": {
     type: "object",
     properties: {

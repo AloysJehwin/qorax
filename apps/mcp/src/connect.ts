@@ -10,7 +10,18 @@ import type { Address, Hex } from "viem";
 import { formatEther } from "viem";
 import type { MessageSigner, QoreNetwork } from "@qorax/core";
 import type { Store } from "@qorax/store";
-import { decodeReference, encodeReference, signAuthorization, verifyAuthorization, AUTH_TTL } from "./authorization.ts";
+import {
+  decodeReference,
+  encodeReference,
+  signAuthorization,
+  verifyAuthorization,
+  AUTH_TTL,
+  authorizationSignText,
+  unsignedAuthorization,
+  walletSignedAuthorization,
+  type UnsignedAuthorization,
+} from "./authorization.ts";
+import { CLOCK_SKEW, QORESIGN_SCHEME } from "@qorax/core";
 import { searchCatalog, uqorToQor, type CatalogEntry, type CatalogSource, type SearchConstraints } from "./catalog.ts";
 import { chainReceipt, chainTaskStatus, type ChainReader, type ChainTaskView } from "./chain.ts";
 import type { DeliverableVerifier } from "./deliverables.ts";
@@ -92,6 +103,28 @@ export interface ConnectDeps {
   /** How long run_task waits before returning "running", ms. */
   runDeadlineMs?: number;
   now?: () => number;
+  /** The Liquidity Guardian (packages/guardian guardianMcpSource); its tools fail politely without it. */
+  guardian?: GuardianToolSource;
+}
+
+/** What the Guardian tools need (implemented by @qorax/guardian's guardianMcpSource). */
+export interface GuardianToolSource {
+  status(): Promise<Record<string, unknown>>;
+  decisions(limit: number): Promise<object[]>;
+  proposeMandate(
+    draft: {
+      pool: string;
+      maxPerTx: string;
+      maxPerDay: string;
+      maxSlippageBps: number;
+      cashOut: { kind: "none" } | { kind: "price-below"; price: string } | { kind: "drawdown"; pct: number } | { kind: "at-expiry" };
+      dataBudgetQor: string;
+      dataPerCallQor: string;
+      maxDataCalls: number;
+      expiryHours: number;
+    },
+    o?: { vault?: string; rationale?: string },
+  ): Promise<{ token: string; approvalUrl: string; proposal: object; card: string[] }>;
 }
 
 export class ConnectError extends Error {}
@@ -163,6 +196,11 @@ export function createConnect(d: ConnectDeps) {
 
   return {
     mode: d.mode,
+    /** The Liquidity Guardian tools' source (guardian_status, guardian_decisions, propose_mandate). */
+    guardian(): GuardianToolSource {
+      if (!d.guardian) throw new ConnectError("the Liquidity Guardian is not enabled on this backend");
+      return d.guardian;
+    },
     get catalogKind() {
       return d.catalog.kind;
     },
@@ -312,6 +350,64 @@ export function createConnect(d: ConnectDeps) {
       const reference = encodeReference(token as string, auth);
       await d.store?.put(`approvals/${o.proposal.taskId}`, { reference, approvedAt: auth.issuedAt, expiresAt: auth.expiresAt });
       return { reference, taskId: o.proposal.taskId, proposalHash: o.hash, expiresAt: auth.expiresAt };
+    },
+
+    /**
+     * Browser approval, step 1: the exact text the owner's wallet must sign (QoreX
+     * signArbitrary). Nothing is signed or stored here; any page may ask.
+     */
+    async approvalRequest(token: unknown) {
+      const o = openProposal(d.sealKey, token);
+      if (!o.ok) throw new ConnectError(o.reason);
+      if (now() > o.proposal.approveBy) throw new ConnectError("this proposal expired; ask the assistant to propose again");
+      const problem = await checkTerms(o.proposal);
+      if (problem) throw new ConnectError(problem);
+      if (await d.chain.task(o.proposal.taskId)) throw new ConnectError("this task already exists on chain");
+      const unsigned = unsignedAuthorization({
+        chainId: d.net.chainId,
+        from: d.owner.cosmos,
+        taskId: o.proposal.taskId,
+        proposalHash: o.hash,
+        ttlSeconds: AUTH_TTL,
+        now: now(),
+        scheme: QORESIGN_SCHEME,
+      });
+      return { authorization: unsigned, text: authorizationSignText(unsigned), signer: d.owner.cosmos, signerEvm: d.owner.evm, chainId: d.net.chainId };
+    },
+
+    /**
+     * Browser approval, step 2: the owner's wallet signed the text. The signature must verify
+     * (classical half and ML-DSA-87 half, the latter against the owner's key on chain) before a
+     * reference is issued. The backend's own key signs nothing here.
+     */
+    async approveSigned(token: unknown, authorization: unknown, signature: unknown) {
+      const o = openProposal(d.sealKey, token);
+      if (!o.ok) throw new ConnectError(o.reason);
+      if (now() > o.proposal.approveBy) throw new ConnectError("this proposal expired; ask the assistant to propose again");
+      const a = (authorization ?? {}) as Partial<UnsignedAuthorization>;
+      if (a.scheme !== QORESIGN_SCHEME) throw new ConnectError("not a wallet-signed authorization");
+      if (a.taskId !== o.proposal.taskId || a.proposalHash !== o.hash) throw new ConnectError("the signed authorization is for another proposal");
+      if (a.from !== d.owner.cosmos) throw new ConnectError(`only the task owner ${d.owner.cosmos} can approve; the wallet signed as ${String(a.from)}`);
+      if (typeof a.issuedAt !== "number" || typeof a.expiresAt !== "number" || a.issuedAt > now() + CLOCK_SKEW || a.issuedAt < now() - AUTH_TTL || a.expiresAt - a.issuedAt > AUTH_TTL) {
+        throw new ConnectError("the signed authorization's times are out of range; ask for a fresh approval request");
+      }
+      const problem = await checkTerms(o.proposal);
+      if (problem) throw new ConnectError(problem);
+      if (await d.chain.task(o.proposal.taskId)) throw new ConnectError("this task already exists on chain");
+      const auth = walletSignedAuthorization(a as UnsignedAuthorization, signature);
+      const check = await verifyAuthorization(auth, {
+        chainId: d.net.chainId,
+        owner: d.owner.cosmos,
+        taskId: o.proposal.taskId,
+        proposalHash: o.hash,
+        approveBy: o.proposal.approveBy,
+        publicKeyOf: d.publicKeyOf,
+        now: now(),
+      });
+      if (!check.ok) throw new ConnectError(check.reason);
+      const reference = encodeReference(token as string, auth);
+      await d.store?.put(`approvals/${o.proposal.taskId}`, { reference, approvedAt: auth.issuedAt, expiresAt: auth.expiresAt, signedBy: "owner's wallet (QoreSign)" });
+      return { reference, taskId: o.proposal.taskId, proposalHash: o.hash, expiresAt: auth.expiresAt, scheme: QORESIGN_SCHEME };
     },
 
     async authorizationStatus(taskIdRaw: string, token?: string) {

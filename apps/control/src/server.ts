@@ -36,14 +36,20 @@ import {
   windowStatus,
   type AgentLinkProof,
 } from "@qorax/core";
+import * as core from "@qorax/core";
 import { ownerGrantRevoker, securityRoutes, sentinelService } from "../../sentinel/src/endpoint.ts";
+import { chainReads, l2FromCore, ownerExecutor, walletRoutes } from "./wallet.ts";
+import { CAPABILITIES } from "../../gateway/src/capabilities.ts";
 import { localConfig } from "../../sentinel/src/local.ts";
+import { l2SequencerFromEnv } from "../../rollup/src/l2-mount.ts";
 import { createControl, type ControlOps } from "./app.ts";
 import { localConnect, mountLocalConnect } from "./connect.ts";
 import { marketOptionsFor, marketRoutes } from "./market.ts";
 import { localFactory } from "./factory.ts";
 import { lastJson, runApp, tail } from "./processes.ts";
 import { TaskStore } from "./store.ts";
+import { GuardianHistory, GuardianViews, guardianFlagsFromEnv, guardianMcpSource, guardianProposalKey, guardianRoutes, spawnGuardianSession } from "@qorax/guardian";
+import { DEFAULT_SEQUENCER_URL } from "@qorax/core";
 
 const root = resolve(import.meta.dirname, "../../..");
 const agentDir = resolve(root, "apps/agent");
@@ -292,6 +298,23 @@ const app = createControl(ops, tasks, { allowedOrigins: origins });
 const port = Number(process.env.CONTROL_PORT ?? 8788);
 // Qore Sentinel: GET /api/sentinel and the Security Center's POST /api/security/revoke-grant (docs/sentinel.md).
 app.route("/api", securityRoutes({ service: sentinelService(() => ({ ...localConfig(root), accounts: { owner: owner.evm, gateway: gatewayEvm } })), revokeGrant: ownerGrantRevoker(net, owner) }));
+// Liquidity Guardian (docs/guardian.md): reads from the chain and the local history; a session runs
+// in its own process (the guardian CLI holds the agent's key, this API never does).
+const consoleUrl = process.env.CONSOLE_URL?.trim() || "http://localhost:5173";
+const guardianHistory = new GuardianHistory(resolve(root, "apps/control/data/guardian.json"));
+const guardianViews = new GuardianViews(core.defiClient(net), owner.evm as Address, (v, since) => guardianHistory.dataSpentWei(v, since));
+const guardianKey = guardianProposalKey(owner.privateKey);
+const guardianMcp = guardianMcpSource({
+  views: guardianViews,
+  history: guardianHistory,
+  proposalKey: guardianKey,
+  approvalUrl: (token) => {
+    const u = new URL(consoleUrl);
+    u.searchParams.set("api", `http://127.0.0.1:${port}`);
+    u.hash = `mandate-proposal=${token}`;
+    return u.toString();
+  },
+});
 // Qore Connect: MCP at /api/mcp, approvals from the console only (see docs/mcp.md).
 mountLocalConnect(
   app,
@@ -306,7 +329,8 @@ mountLocalConnect(
     close: ops.close,
     dataDir: resolve(root, "apps/control/data/connect"),
     controlUrl: `http://127.0.0.1:${port}`,
-    consoleUrl: process.env.CONSOLE_URL?.trim() || "http://localhost:5173",
+    consoleUrl,
+    guardian: guardianMcp,
   }),
 );
 // Explore: GET /api/market, the registries read from the chain (public data, read-only).
@@ -320,8 +344,63 @@ app.route(
     },
   })),
 );
+// The user's wallet: balances, prepared transactions for their own wallet, the charges ledger (docs/wallet.md).
+const coreExports = core as unknown as Record<string, unknown>;
+app.route(
+  "/api",
+  walletRoutes(() => ({
+    net,
+    mode: "local",
+    escrow,
+    provider,
+    owner: { evm: owner.evm, cosmos: owner.cosmos },
+    agent: async () => {
+      const a = await agentInfo();
+      return { evm: a.evm, cosmos: a.cosmos };
+    },
+    // The gateway's live list; its built-in one when the gateway is offline (prices attribute charges).
+    capabilities: async () => {
+      const live = (await gatewayHealth()).capabilities;
+      return live.length ? live : CAPABILITIES;
+    },
+    contracts: core.resolveWalletContracts(net, { escrow, coreExports }),
+    chain: chainReads(net),
+    l2: l2FromCore(net, coreExports),
+    execute: ownerExecutor(net, owner),
+    ownerAccount: owner,
+    publicKeyOf: core.chainKeyLookup(net),
+  })),
+);
 // Agent Factory: the console's Studio (docs/agent-factory.md).
 app.route("/api/factory", localFactory({ net, owner, gatewayUrl, tasks, dataDir: resolve(root, "apps/control/data/factory") }));
+// QoreAgent L2 sequencer, opt-in with L2_SEQUENCER=on: /l2/* and /api/l2/* (docs/l2.md).
+const l2 = l2SequencerFromEnv({ net, owner, log: (s) => console.log(`[l2] ${s}`) });
+if (l2) for (const p of ["/l2/*", "/api/l2/*"]) app.all(p, async (c) => (await l2.handler(c.req.raw)) ?? c.notFound());
+const guardianSpawn = spawnGuardianSession({
+  root,
+  env: {
+    GATEWAY_URL: gatewayUrl,
+    // The sequencer this API runs (L2_SEQUENCER=on), else the one L2_SEQUENCER_URL names.
+    L2_SEQUENCER_URL: l2 ? `http://127.0.0.1:${port}` : process.env.L2_SEQUENCER_URL?.trim() || DEFAULT_SEQUENCER_URL,
+  },
+  flags: guardianFlagsFromEnv(),
+  log: (s) => console.log(`[guardian] ${s}`),
+});
+app.route(
+  "/api/guardian",
+  guardianRoutes(async () => {
+    const a = await agentInfo().catch(() => null);
+    return {
+      mode: "local" as const,
+      views: guardianViews,
+      history: guardianHistory,
+      ...(a ? { agentEvm: a.evm as `0x${string}` } : {}),
+      maxMinutes: 30,
+      proposalKey: guardianKey,
+      spawn: guardianSpawn,
+    };
+  }),
+);
 serve({ fetch: app.fetch, port, hostname: "127.0.0.1" }, () => {
   console.log(`Qorax control API on http://127.0.0.1:${port}  (${net.name}, owner ${owner.cosmos})`);
   console.log(`gateway ${gatewayUrl} · escrow ${escrow}`);

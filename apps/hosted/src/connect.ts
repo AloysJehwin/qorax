@@ -22,6 +22,7 @@ import {
 import { storeFromEnv } from "@qorax/store";
 import { CAPABILITIES } from "../../gateway/src/capabilities.ts";
 import { validateTask } from "../../control/src/app.ts";
+import { hostedGuardianMcp } from "./guardian.ts";
 import type { HostedContext } from "./context.ts";
 import { hostedDeliverableImpl } from "./deliverables.ts";
 import { runHostedTask } from "./run-task.ts";
@@ -100,6 +101,7 @@ export function hostedConnect(ctx: HostedContext, env: NodeJS.ProcessEnv = proce
       return { url: txUrl(ctx.net, await closeEscrowTask(ctx.net, ctx.owner, ctx.escrow, taskId)) };
     },
     deliverables: deliverableVerifier(ctx.net, env, hostedDeliverableImpl(ctx, env)),
+    guardian: hostedGuardianMcp(ctx, base),
   });
 }
 

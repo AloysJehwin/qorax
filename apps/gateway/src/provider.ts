@@ -88,5 +88,13 @@ export async function callProvider(req: ProviderRequest, cfg: ProviderConfig): P
     }));
   }
 
+  if (req.capability === "demo.tick") {
+    // The gateway answers this one itself: no upstream, no credential.
+    ticks += 1;
+    return { tick: ticks, at: new Date().toISOString(), echo: typeof req.input.n === "number" ? req.input.n : null };
+  }
+
   throw new Error(`provider has no capability "${req.capability}"`);
 }
+
+let ticks = 0;

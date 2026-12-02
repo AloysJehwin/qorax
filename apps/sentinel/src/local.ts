@@ -42,13 +42,16 @@ export function localConfig(root = REPO_ROOT, env: NodeJS.ProcessEnv = process.e
   const gatewayUrl = env.GATEWAY_URL?.trim() || "http://localhost:8787";
   const hashes = localArtifactHashes(root);
   const agentHint = env.SENTINEL_AGENT_ADDRESS?.trim();
+  const ownerHint = addr(env.SENTINEL_OWNER_ADDRESS);
   // Runtime data (task store, receipts, rollup evidence) may live in another checkout.
   const data = dataRoot(root, env);
   return {
     net,
     escrow,
     provider: addr(env.PROVIDER_ADDRESS),
-    accounts: { gateway: addr(env.GATEWAY_EVM_ADDRESS), ...(agentHint ? { agent: agentHint } : {}) },
+    accounts: { gateway: addr(env.GATEWAY_EVM_ADDRESS), ...(agentHint ? { agent: agentHint } : {}), ...(ownerHint ? { owner: ownerHint } : {}) },
+    // The Liquidity Guardian's data-budget check reads the agent's receipts from this sequencer.
+    ...(env.L2_SEQUENCER_URL?.trim() ? { l2SequencerUrl: env.L2_SEQUENCER_URL.trim() } : {}),
     escrowFromBlock: env.SENTINEL_FROM_BLOCK ? BigInt(env.SENTINEL_FROM_BLOCK) : undefined,
     gatewayEvents: gatewayAuditSource(gatewayUrl, fetch, `gateway at ${gatewayUrl}`),
     localReceiptsDir: resolve(data, "apps/agent/.receipts"),

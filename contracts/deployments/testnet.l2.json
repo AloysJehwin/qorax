@@ -1,0 +1,29 @@
+{
+  "network": "qorechain-diana",
+  "evmChainId": 9800,
+  "rollup": "0x2652dc813cB5A86c2FC3c3606D4b8bC024212d35",
+  "deployTx": "0x71b42928e5691f795c90034a6b5bb3d0f73db3e3d1a1382ce0a6d98937b2b123",
+  "fromBlock": 11110868,
+  "challengeWindow": 600,
+  "minBond": "1000000000000000000",
+  "qoreSignChainId": "qorechain-diana",
+  "deployer": "0xE60EAAa4240b2eb3a3a9325e813Def12f3e632d4",
+  "deployedAt": "2026-12-01T22:01:54.737Z",
+  "gasUsed": "3441017",
+  "compiler": "solc 0.8.28, optimizer 200 runs (hardhat production profile)",
+  "superseded": [
+    {
+      "network": "qorechain-diana",
+      "evmChainId": 9800,
+      "rollup": "0x733F3D2f021A6e1f75f6D2c694d015e9cAE36429",
+      "deployTx": "0x0023bfe76db14cb44b40d1a48079c1902fe491bdec45dc599b66ec6c52ad01aa",
+      "fromBlock": 11109464,
+      "challengeWindow": 600,
+      "minBond": "1000000000000000000",
+      "deployer": "0xE60EAAa4240b2eb3a3a9325e813Def12f3e632d4",
+      "deployedAt": "2026-12-01T21:27:38.330Z",
+      "gasUsed": "3226925",
+      "compiler": "solc 0.8.28, optimizer 200 runs (hardhat production profile)"
+    }
+  ]
+}

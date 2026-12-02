@@ -1,7 +1,10 @@
 /**
  * publish-capabilities: put the gateway's capabilities in the on-chain registry.
  *
- *   pnpm registry:publish [--no-window] [--artifacts-root <dir>]
+ *   pnpm registry:publish [--no-window] [--artifacts-root <dir>] [--only oracle.price,pool.snapshot]
+ *
+ * --only publishes just the named capabilities (signed manifests and evidence for those only;
+ * the evidence goes to <network>.publish-<ids>.json so earlier records are kept).
  *
  * --artifacts-root hashes the gateway source files of another checkout (for example the
  * merged branch), so the pinned artifact hashes describe the code that actually ships.
@@ -62,7 +65,10 @@ async function main(): Promise<void> {
   // --artifacts-root <dir>: hash the gateway files of another checkout (e.g. the merged code).
   const ai = args.indexOf("--artifacts-root");
   const artifactsRoot = ai >= 0 ? resolve(args[ai + 1] ?? ".") : ".";
-  const manifests = gatewayManifests(gateway.cosmos, payTo, artifactsRoot);
+  const oi = args.indexOf("--only");
+  const only = oi >= 0 ? new Set((args[oi + 1] ?? "").split(",").filter(Boolean)) : undefined;
+  const manifests = gatewayManifests(gateway.cosmos, payTo, artifactsRoot).filter((m) => !only || only.has(m.capabilityId));
+  if (only && manifests.length !== only.size) throw new Error(`--only: no recipe for ${[...only].filter((id) => !manifests.some((m) => m.capabilityId === id)).join(", ")}`);
   if (artifactsRoot !== ".") console.log(`artifact hashes from the gateway files under ${artifactsRoot}`);
   const signatures = new Map(manifests.map((m) => [m, signManifest(gateway, m)]));
   const outDir = resolve("contracts/deployments/manifests");
@@ -127,7 +133,7 @@ async function main(): Promise<void> {
     const v = await reg.verifyManifestOnChain(m, { signature: signatures.get(m)! });
     console.log(`verify   ${`${m.capabilityId}@${m.version}`.padEnd(26)} ${v.ok ? "OK" : "FAILED"}  ${v.checks.filter((c) => !c.ok).map((c) => c.name).join(", ")}`);
   }
-  const out = resolve(`contracts/deployments/${net.name}.publish.json`);
+  const out = resolve(`contracts/deployments/${net.name}.publish${only ? `-${[...only].join("+")}` : ""}.json`);
   writeFileSync(out, `${JSON.stringify(evidence, null, 2)}\n`);
   console.log(`evidence -> ${out}`);
 }

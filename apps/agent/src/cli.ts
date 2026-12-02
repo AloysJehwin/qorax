@@ -38,6 +38,7 @@ import {
   agentPay,
   decodePaymentResponse,
   discoverAndCall,
+  l2Client,
   formatUqor,
   loadEnv,
   openWindow,
@@ -388,7 +389,7 @@ const commands: Record<string, (args: string[]) => Promise<void>> = {
       version: flag("--version"),
       input,
       endpoint: flag("--endpoint"),
-      payer: { net, account: a, maxAmountWei: uqorToWei(qorToUqor(maxQor)) },
+      payer: { net, account: a, maxAmountWei: uqorToWei(qorToUqor(maxQor)), ...(env("L2_SEQUENCER_URL") ? { l2: { client: l2Client(net, { sequencerUrl: env("L2_SEQUENCER_URL")! }) } } : {}) },
       onEvent: (e) => {
         if (e.type === "found") console.log(`  found    ${e.capabilityId}@${e.version} (${e.status}), ${formatUqor(BigInt(e.priceWei) / 10n ** 12n)}, manifest ${short(e.manifestHash)}`);
         else if (e.type === "verified") console.log(`  verified ${e.checks.filter((c) => c.ok).length}/${e.checks.length} checks against the chain (${e.checks.map((c) => c.name).join(", ")}); pinned: ${e.pinned}`);
@@ -397,6 +398,7 @@ const commands: Record<string, (args: string[]) => Promise<void>> = {
         else if (e.type === "terms-match") console.log(`  terms    match the published x402TermsHash ${short(e.x402TermsHash)}: paying`);
         else if (e.type === "window") console.log(`  window   opened for the payment  ${e.url}`);
         else if (e.type === "paid") console.log(`  paid     ${e.amountWei} wei  ${e.url}`);
+        else if (e.type === "paid-l2") console.log(`  paid L2  ${e.amountWei} wei, receipt ${e.txId} (voucher total ${e.cumulativeWei} wei)`);
         else if (e.type === "retry") console.log(`  retry    ${e.reason}`);
       },
     });

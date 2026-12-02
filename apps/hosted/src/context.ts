@@ -6,6 +6,7 @@ import {
   accountFromEnv,
   agentKeyFromHex,
   chainKeyLookup,
+  l2RollupAddress,
   qoreNetwork,
   type AgentKey,
   type QoreNetwork,
@@ -16,6 +17,7 @@ import { loadCredentials } from "../../gateway/src/credentials.ts";
 import { claudeCaller } from "../../gateway/src/model.ts";
 import { x402FromEnv, type X402Setup } from "../../gateway/src/x402-config.ts";
 import { policyReader, sandboxedDataAnalyze } from "../../gateway/src/team-deps.ts";
+import { l2SequencerFromEnv, type MountedL2 } from "../../rollup/src/l2-mount.ts";
 import { currentOidcToken } from "./oidc.ts";
 
 /**
@@ -41,6 +43,8 @@ export interface HostedContext {
   x402?: Omit<X402Setup, "config">;
   /** Which isolated runtime serves data.analyze here, or why none does. */
   dataAnalyzeNote?: string;
+  /** The QoreAgent L2 sequencer, when L2_SEQUENCER=on (rebuilt from L1 on each cold start). */
+  l2?: MountedL2;
 }
 
 const need = (env: NodeJS.ProcessEnv, k: string): string => {
@@ -63,7 +67,26 @@ export async function buildContext(env: NodeJS.ProcessEnv = process.env): Promis
   for (const w of warnings) console.warn(`WARNING ${w}`);
   if (!vault.coversCapability("docs.outline")) throw new Error("the hosted backend is missing VAULT_SEALED and VAULT_KEY (or UPSTREAM_API_KEY)");
   const callModel = claudeCaller(vault);
-  const x402 = x402FromEnv(net, gatewayAccount, { payTo: provider, env });
+  // The QoreAgent L2: the in-process gateway checks receipts of the in-process sequencer directly.
+  const l2 = l2SequencerFromEnv({ net, owner, env });
+  const rollup = l2RollupAddress(net, env);
+  const x402 = x402FromEnv(net, gatewayAccount, {
+    payTo: provider,
+    env,
+    l2:
+      l2 && rollup
+        ? {
+            rollup,
+            // Where outside payers reach this function's /api/l2 routes.
+            sequencerUrl: env.L2_SEQUENCER_URL?.trim() || (env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${env.VERCEL_PROJECT_PRODUCTION_URL}/api` : "/api"),
+            evmChainId: net.evmChainId,
+            sequencer: l2.gateway.sequencer,
+            fetchReceipt: l2.gateway.fetchReceipt,
+          }
+        : env.L2_SEQUENCER_URL?.trim()
+          ? undefined
+          : false,
+  });
   // The agent team: PolicyManager reads, and data.analyze in Vercel Sandbox (each request's
   // OIDC token, through oidc.ts) or, run locally, Docker. Never unsandboxed.
   const analyze = await sandboxedDataAnalyze(env, currentOidcToken);
@@ -98,6 +121,7 @@ export async function buildContext(env: NodeJS.ProcessEnv = process.env): Promis
     accessCode: env.CONTROL_ACCESS_CODE?.trim() || undefined,
     x402: { registry: x402.registry, receipts: x402.receipts, summary: x402.summary },
     dataAnalyzeNote: analyze.note,
+    ...(l2 ? { l2 } : {}),
   };
 }
 

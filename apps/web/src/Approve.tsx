@@ -1,5 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { CONTROL_URL, accessCode, short, type Status } from "./api.ts";
+import { CONTROL_URL, accessCode, type Status } from "./api.ts";
+import { ApproveWalletSlot } from "./slots.tsx";
+import { Hash, PageHeader, Pill, PqBadge, Seal, Shell } from "./ui/index.ts";
 
 /**
  * The trusted screen for Qore Connect (MCP): an AI assistant proposed a task; the owner
@@ -99,14 +101,23 @@ export function Approve({ token }: { token: string }) {
     window.location.reload();
   };
 
-  if (!data) return <div className="shell muted">Reading the proposal...</div>;
+  if (!data)
+    return (
+      <div className="boot" role="status">
+        <Seal size={44} />
+        <span>Reading the proposal…</span>
+      </div>
+    );
 
   return (
-    <div className="shell approve">
-      <header>
-        <h1>Qorax</h1>
-        <p className="tag">An AI assistant asks to run a task for you. Nothing runs or is paid until you approve here.</p>
-      </header>
+    <Shell>
+      <PageHeader
+        eyebrow="Qore Connect · approval"
+        title="Approve a task"
+        meta={data.ok ? <Pill tone={data.expired || data.alreadyUsed ? "bad" : "accent"} dot>{data.expired ? "expired" : data.alreadyUsed ? "already used" : "awaiting your signature"}</Pill> : undefined}
+      >
+        An AI assistant asks to run a task for you. Nothing runs or is paid until you approve here, with your own post-quantum key.
+      </PageHeader>
 
       {!data.ok ? (
         <section className="card">
@@ -117,7 +128,7 @@ export function Approve({ token }: { token: string }) {
           </button>
         </section>
       ) : (
-        <main>
+        <div className="board approve-grid">
           <section className="card permissions">
             <h2>Permission card</h2>
             <p className="goaltext">{data.goal}</p>
@@ -138,7 +149,8 @@ export function Approve({ token }: { token: string }) {
               ))}
             </ul>
             <h3>Capabilities and versions</h3>
-            <table className="accounts">
+            <div className="scroll-x">
+            <table className="data">
               <thead>
                 <tr>
                   <th>Capability</th>
@@ -160,6 +172,7 @@ export function Approve({ token }: { token: string }) {
                 ))}
               </tbody>
             </table>
+            </div>
           </section>
 
           <section className="card">
@@ -185,11 +198,11 @@ export function Approve({ token }: { token: string }) {
               </li>
               <li>
                 <span className="muted">Task id</span>
-                <code title={data.taskId}>{short(data.taskId, 8)}</code>
+                <Hash value={data.taskId} chars={6} copy />
               </li>
               <li>
                 <span className="muted">Proposal hash</span>
-                <code title={data.proposalHash}>{short(data.proposalHash, 8)}</code>
+                <Hash value={data.proposalHash} chars={6} copy />
               </li>
               <li>
                 <span className="muted">Chain</span>
@@ -199,7 +212,8 @@ export function Approve({ token }: { token: string }) {
 
             {approved ? (
               <div className="approved">
-                <p className="banner">
+                <PqBadge text="signed with your key" />
+                <p className="banner ok">
                   Approved. Your ML-DSA-87 signature covers exactly this card, for this task only, until{" "}
                   {new Date(approved.expiresAt * 1000).toLocaleTimeString()}. Nothing has been paid yet: the assistant's run_task deposits the budget.
                 </p>
@@ -248,8 +262,9 @@ export function Approve({ token }: { token: string }) {
                 </div>
                 <p className="muted">
                   Approving signs this proposal's hash with your post-quantum key. The assistant cannot change the card, reuse the approval or use it
-                  after it expires.
+                  after it expires. This button signs on the server, with the dev wallet's ML-DSA-87 key.
                 </p>
+                <ApproveWalletSlot token={token} disabled={busy || data.expired || data.alreadyUsed || Boolean(data.problem)} onApproved={setApproved} />
               </form>
             )}
             <p className="muted">
@@ -258,8 +273,8 @@ export function Approve({ token }: { token: string }) {
               </button>
             </p>
           </section>
-        </main>
+        </div>
       )}
-    </div>
+    </Shell>
   );
 }

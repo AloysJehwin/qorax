@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import type { Task } from "./api.ts";
 import { short } from "./api.ts";
+import { AddressChip, EmptyState, GlassPanel, PageHeader, Pill } from "./ui/index.ts";
 import {
   FactoryApiError,
   localProposals,
@@ -12,7 +13,6 @@ import {
   type PublishedCapability,
   type View,
 } from "./studioApi.ts";
-import "./studio.css";
 
 /**
  * Studio: the Agent Factory (blueprint 12). Describe a need; the factory looks for an
@@ -73,14 +73,11 @@ export function Studio({ hosted, tasks }: { hosted: boolean; tasks: Task[] }) {
 
   return (
     <div className="studio">
-      <section className="card studio-head">
-        <div>
-          <h2>Studio · Agent Factory</h2>
-          <p className="muted">
-            Describe a tool you need. The factory checks the registry first, then generates a pure-compute tool, scans it and runs its tests in a sandbox with no
-            network and no secrets. You review it; the provider signs it with ML-DSA-87 and it is published on chain, paying you for every call.
-          </p>
-        </div>
+      <PageHeader eyebrow="Build · Studio" title="Agent Factory" meta={status ? <Pill tone={status.sandbox ? "ok" : "bad"} dot>{status.sandbox ? "sandbox ready" : "no sandbox"}</Pill> : undefined}>
+        Describe a tool you need. The factory checks the registry first, then generates a pure-compute tool, scans it and tests it in a sandbox with no network and
+        no secrets. You review it; the provider signs it with ML-DSA-87 and it is published on chain, paying you for every call.
+      </PageHeader>
+      <section className="studio-head">
         {statusError && <p className="banner bad">{statusError}</p>}
         {status && (
           <ul className="chips" aria-label="Factory status">
@@ -91,11 +88,11 @@ export function Studio({ hosted, tasks }: { hosted: boolean; tasks: Task[] }) {
               {status.sandbox ? "Quarantine sandbox ready" : "No isolated sandbox: nothing can be tested or approved here"}
             </li>
             <li className="chip">{status.stateless ? "Proposals kept in this browser (sealed tokens)" : "Proposals kept by the control API"}</li>
-            <li className="chip" title={status.provider}>
-              Provider {short(status.provider, 6)}
+            <li>
+              <AddressChip address={status.provider} label="provider" />
             </li>
-            <li className="chip" title={status.creator}>
-              Paid to you {short(status.creator, 5)}
+            <li>
+              <AddressChip address={status.creator} label="paid to you" />
             </li>
           </ul>
         )}
@@ -145,7 +142,9 @@ export function Studio({ hosted, tasks }: { hosted: boolean; tasks: Task[] }) {
           {current ? (
             <ProposalDetail key={current.record.id + current.record.status} view={current} status={status} onChange={upsert} onPublished={() => void refreshPublished()} />
           ) : (
-            <section className="card empty">Generate a tool or compile a task into a skill to review it here.</section>
+            <GlassPanel className="studio-empty">
+              <EmptyState title="Nothing to review yet">Generate a tool or compile a task into a skill; its checks, code, manifest and signature appear here for review.</EmptyState>
+            </GlassPanel>
           )}
         </div>
       </div>
@@ -274,7 +273,7 @@ function TaskToSkill({ tasks, hosted, onProposed }: { tasks: Task[]; hosted: boo
         amounts and file names are taken out before anything is shared.
       </p>
       {done.length === 0 ? (
-        <p className="muted">No completed task yet. Run one from New task first.</p>
+        <p className="muted">No completed task yet. Approve a data budget on New mandate first.</p>
       ) : (
         <>
           <label className="field">

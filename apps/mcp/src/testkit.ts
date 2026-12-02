@@ -10,7 +10,7 @@ import type { Store } from "@qorax/store";
 import { validateTask } from "../../control/src/app.ts";
 import { gatewayCatalog, type CatalogSource } from "./catalog.ts";
 import type { ChainReader, RawLog } from "./chain.ts";
-import { createConnect, type RunOutcome, type TaskRunner } from "./connect.ts";
+import { createConnect, type GuardianToolSource, type RunOutcome, type TaskRunner } from "./connect.ts";
 import { deliverableVerifier } from "./deliverables.ts";
 import { proposalSealKey } from "./proposal.ts";
 
@@ -148,7 +148,7 @@ export function fakeRunner(chain: FakeChain, o: { fail?: boolean } = {}): TaskRu
   };
 }
 
-export function testConnect(o: { store?: Store; chain?: FakeChain; runner?: TaskRunner; now?: () => number; modelOn?: boolean; catalog?: CatalogSource } = {}) {
+export function testConnect(o: { owner?: typeof owner; store?: Store; chain?: FakeChain; runner?: TaskRunner; now?: () => number; modelOn?: boolean; catalog?: CatalogSource; guardian?: GuardianToolSource } = {}) {
   const chain = o.chain ?? new FakeChain();
   const runner = o.runner ?? fakeRunner(chain);
   const closed: string[] = [];
@@ -157,8 +157,8 @@ export function testConnect(o: { store?: Store; chain?: FakeChain; runner?: Task
     net,
     escrow: ESCROW,
     provider: PROVIDER,
-    owner: { cosmos: owner.cosmos, evm: owner.evm },
-    ownerSigner: owner,
+    owner: { cosmos: (o.owner ?? owner).cosmos, evm: (o.owner ?? owner).evm },
+    ownerSigner: o.owner ?? owner,
     sealKey: proposalSealKey("test owner secret"),
     catalog: o.catalog ?? gatewayCatalog(() => CAPS, {
       providerId: "qorax-gateway:test",
@@ -177,6 +177,7 @@ export function testConnect(o: { store?: Store; chain?: FakeChain; runner?: Task
     },
     deliverables: deliverableVerifier(net, {}),
     now: o.now,
+    ...(o.guardian ? { guardian: o.guardian } : {}),
   });
   return { connect, chain, runner, closed };
 }

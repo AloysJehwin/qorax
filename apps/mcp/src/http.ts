@@ -5,6 +5,8 @@
  *                              Authorization: Bearer <code> when the backend has one.
  *   GET  /proposals/inspect    the console reads a proposal's permission card (?proposal=<token>)
  *   POST /proposals/approve    the console's Approve button: the owner's ML-DSA-87 signature
+ *   GET  /proposals/approval-request   the text the owner's own wallet signs (QoreX signArbitrary)
+ *   POST /proposals/approve-signed     that wallet signature; verified against the owner's key on chain
  *
  * /proposals/approve is a normal console write: the host app's own guards apply (the hosted
  * access code, JSON only). It is deliberately not an MCP tool.
@@ -71,6 +73,25 @@ export function connectRoutes(getConnect: () => Promise<Connect>, o: ConnectRout
         goal: r.proposal.goal,
         competitors: r.proposal.inputs.competitors ?? [],
       });
+    } catch (e) {
+      return c.json({ ok: false, reason: e instanceof Error ? e.message : String(e) }, e instanceof ConnectError ? 400 : 500);
+    }
+  });
+
+  // Browser approval with the owner's own wallet (QoreX signArbitrary): the text to sign, then the signature.
+  app.get("/proposals/approval-request", async (c) => {
+    try {
+      return c.json({ ok: true, ...(await (await getConnect()).approvalRequest(c.req.query("proposal"))) });
+    } catch (e) {
+      return c.json({ ok: false, reason: e instanceof Error ? e.message : String(e) }, e instanceof ConnectError ? 400 : 500);
+    }
+  });
+
+  app.post("/proposals/approve-signed", async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as { proposal?: unknown; authorization?: unknown; signature?: unknown };
+    try {
+      const r = await (await getConnect()).approveSigned(body.proposal, body.authorization, body.signature);
+      return c.json({ ok: true, authorizationReference: r.reference, taskId: r.taskId, proposalHash: r.proposalHash, expiresAt: r.expiresAt, scheme: r.scheme });
     } catch (e) {
       return c.json({ ok: false, reason: e instanceof Error ? e.message : String(e) }, e instanceof ConnectError ? 400 : 500);
     }

@@ -11,6 +11,7 @@
  *   receipt <rollupId> <n>   build and verify the ML-DSA-87 settlement receipt of a real batch (read-only)
  *   status                   one JSON object for a console: registration gap, last demo, audits, frauds found
  *   rollups                  every rollup on the testnet (read-only)
+ *   l2 <command>             the QoreAgent L2 (AgentRollup on the EVM lane): see l2-cli.ts
  */
 import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
@@ -263,6 +264,12 @@ const cmds: Record<string, (args: string[]) => Promise<void>> = {
     }
   },
 
+  async l2(args) {
+    // The QoreAgent L2: AgentRollup on the EVM lane (l2-cli.ts).
+    const { runL2 } = await import("./l2-cli.ts");
+    await runL2(args);
+  },
+
   async receipt(args) {
     const [id, n] = args;
     if (!id || n === undefined) throw new Error("receipt <rollupId> <batchIndex>");
@@ -283,7 +290,7 @@ const [cmd, ...args] = process.argv.slice(2);
 const run = cmd ? cmds[cmd] : undefined;
 if (!run) {
   console.log(
-    "pnpm rollup demo [N] | params | register [id] [--yes] | rollups | audit <id...> [--challenge] | history <id...> | simulate [id] | receipt <id> <n> | status",
+    "pnpm rollup demo [N] | params | register [id] [--yes] | rollups | audit <id...> [--challenge] | history <id...> | simulate [id] | receipt <id> <n> | status | l2 <command>",
   );
   process.exit(cmd ? 1 : 0);
 }

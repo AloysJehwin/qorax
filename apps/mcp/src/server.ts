@@ -1,5 +1,5 @@
 /**
- * The Qore Connect MCP server: ten tools, the permission card as a resource and a prompt
+ * The Qore Connect MCP server: thirteen tools (three for the Liquidity Guardian), the permission card as a resource and a prompt
  * for the research-to-deck task. Transport-independent: stdio, Streamable HTTP and tests
  * all build it with createQoraxMcpServer(connect).
  */
@@ -226,6 +226,84 @@ export function createQoraxMcpServer(connect: Connect): McpServer {
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
     wrap(async ({ token_id }) => ok(await connect.verifyDeliverable(token_id))),
+  );
+
+  // ---------------------------------------------------------------- Liquidity Guardian (docs/guardian.md)
+  const guardian = () => {
+    try {
+      return connect.guardian();
+    } catch (e) {
+      throw e instanceof ConnectError ? e : new ConnectError(String(e));
+    }
+  };
+
+  server.registerTool(
+    "guardian_status",
+    {
+      title: "Liquidity Guardian status",
+      description:
+        "The owner's vault mandates (caps, slippage, cash-out, data budget, expiry), positions valued at the post-quantum oracle price, the watcher/analyst/executor agents and the last session. Test tokens (qETH, qUSD) have no value.",
+      inputSchema: {},
+      annotations: { readOnlyHint: true, openWorldHint: true },
+    },
+    wrap(async () => ok(await guardian().status())),
+  );
+
+  server.registerTool(
+    "guardian_decisions",
+    {
+      title: "Liquidity Guardian decisions",
+      description: "The guardian's latest decisions, newest first: holds, mandated rebalances and cash-outs (with their transactions), refusals by the vault, and the sealed session report's token.",
+      inputSchema: { limit: z.number().int().min(1).max(200).optional().describe("How many (default 20)") },
+      annotations: { readOnlyHint: true, openWorldHint: true },
+    },
+    wrap(async ({ limit }) => ok({ decisions: await guardian().decisions(limit ?? 20) })),
+  );
+
+  server.registerTool(
+    "propose_mandate",
+    {
+      title: "Propose a mandate",
+      description:
+        "Propose a mandate for the owner's vault. Sets nothing and moves nothing: returns what the mandate would allow and an approval link. Only the owner sets a mandate, by signing setMandate in the Qorax console or their wallet. Never claim it is in force.",
+      inputSchema: {
+        pool: z.string().regex(/^0x[0-9a-fA-F]{40}$/).describe("The AMM pool (see guardian_status)"),
+        max_per_tx_qusd: qorAmount.describe("Largest trade, in qUSD"),
+        max_per_day_qusd: qorAmount.describe("Most per UTC day, in qUSD"),
+        max_slippage_bps: z.number().int().min(1).max(2000).describe("Worst execution below the oracle price, bps"),
+        cash_out_below: qorAmount.optional().describe("Sell all qETH when ETH/USD falls below this (omit for none)"),
+        data_budget_qor: qorAmount.describe("Most the agents may spend on paid data (oracle ticks, pool snapshots), QOR"),
+        expiry_hours: z.number().min(1).max(720),
+        vault: z.string().regex(/^0x[0-9a-fA-F]{40}$/).optional(),
+        rationale: z.string().max(500).optional(),
+      },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    },
+    wrap(async (a) => {
+      const perCall = "0.002";
+      const r = await guardian().proposeMandate(
+        {
+          pool: a.pool,
+          maxPerTx: a.max_per_tx_qusd,
+          maxPerDay: a.max_per_day_qusd,
+          maxSlippageBps: a.max_slippage_bps,
+          cashOut: a.cash_out_below ? { kind: "price-below", price: a.cash_out_below } : { kind: "none" },
+          dataBudgetQor: a.data_budget_qor,
+          dataPerCallQor: perCall,
+          maxDataCalls: Math.floor(Number(a.data_budget_qor) / Number(perCall)),
+          expiryHours: a.expiry_hours,
+        },
+        { ...(a.vault ? { vault: a.vault } : {}), ...(a.rationale ? { rationale: a.rationale } : {}) },
+      ).catch((e: unknown) => {
+        throw new ConnectError(e instanceof Error ? e.message : String(e));
+      });
+      return ok({
+        approval_url: r.approvalUrl,
+        permission_card: r.card,
+        proposal: r.proposal,
+        next: "Show the card and approval_url to the owner. The mandate takes effect only when the owner signs setMandate in the console or their wallet; nothing was set.",
+      });
+    }),
   );
 
   server.registerResource(

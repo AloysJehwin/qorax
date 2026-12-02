@@ -38,6 +38,7 @@ import {
 } from "@qorax/core";
 import { ChainReader, FINAL_CACHE, limiter } from "./rpc.ts";
 import { readRollupLinks, readRollupStatus } from "./rollup-status.ts";
+import { collectGuardianFacts, type GuardianFacts } from "./guardian.ts";
 import type { AccountView, AuditEventView, CapabilityView, IdentityView, LinkView, RollupView, WindowView } from "./types.ts";
 
 /** TaskEscrow's first charge is at block 11,011,431; it was deployed shortly before. */
@@ -81,6 +82,10 @@ export interface SentinelConfig {
   /** The artifact hash of the gateway code in this checkout for a capability (compared with its latest version). */
   artifactHashOf?: (capabilityId: string) => string | undefined;
   reader?: ChainReader;
+  /** Liquidity Guardian and L2 checks (default on; false skips them). */
+  guardian?: boolean;
+  /** The QoreAgent L2 sequencer, for the agent's paid-data receipts. */
+  l2SequencerUrl?: string;
 }
 
 export interface Opened {
@@ -183,6 +188,8 @@ export interface Facts {
   rollup: RollupView;
   /** Receipt ids the rollup's accounting settled (the last run on disk). */
   rollupLinks: { receiptId: string; taskId: string; status: string; source: string }[];
+  /** Liquidity Guardian vault trades and the QoreAgent L2 (guardian.ts). */
+  guardian?: GuardianFacts;
   notes: string[];
   rpc: { calls: number; rateLimited: number };
 }
@@ -597,6 +604,11 @@ export async function collectFacts(cfg: SentinelConfig): Promise<Facts> {
   }
 
   const gateway = cfg.gatewayEvents ? await soft("gateway audit", cfg.gatewayEvents, null) : null;
+  const guardian =
+    cfg.guardian === false
+      ? undefined
+      : await soft("guardian", () => collectGuardianFacts(net, { owner: cfg.accounts?.owner, agent: cfg.accounts?.agent, sequencerUrl: cfg.l2SequencerUrl }), undefined);
+  if (guardian) notes.push(...guardian.notes);
 
   return {
     net,
@@ -613,6 +625,7 @@ export async function collectFacts(cfg: SentinelConfig): Promise<Facts> {
     x402,
     rollup: readRollupStatus(cfg.rollupDataDir, net.explorer),
     rollupLinks: readRollupLinks(cfg.rollupDataDir),
+    ...(guardian ? { guardian } : {}),
     notes,
     rpc: { ...r.stats },
   };

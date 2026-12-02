@@ -53,6 +53,17 @@ export const CAPABILITIES: CapabilityManifest[] = [
     x402: false,
   },
   {
+    // The cheapest paid call: a heartbeat the gateway answers itself. It exists to carry
+    // micro-payment load (x402 over the QoreAgent L2, docs/l2.md).
+    id: "demo.tick",
+    version: "1.0.0",
+    title: "Heartbeat tick",
+    description: "A 0.001 QOR heartbeat: the gateway's clock and a counter. For load-testing micro-payments.",
+    priceUqor: "1000",
+    allowedDestinations: [],
+    x402: true,
+  },
+  {
     // Same fields as DATA_ANALYZE_MANIFEST in @qorax/sandbox (a test checks they agree).
     id: "data.analyze",
     version: "1.0.0",
@@ -64,6 +75,27 @@ export const CAPABILITIES: CapabilityManifest[] = [
     allowedDestinations: [],
     // Not sold per call: each call starts a sandbox on the operator's machine or Vercel team.
     x402: false,
+  },
+  {
+    // Liquidity Guardian (defi.ts): the gateway is the QoreOracle provider identity.
+    id: "oracle.price",
+    version: "1.0.0",
+    title: "ETH/USD price tick, post-quantum signed",
+    description:
+      "Median ETH/USD of live public tickers (Coinbase, Kraken, Bitstamp), returned as a QoreOracle report signed with the gateway's ML-DSA-87 key in the contract's exact encoding: any contract can verify it with pqcVerify.",
+    priceUqor: "2000",
+    allowedDestinations: ["api.coinbase.com", "api.kraken.com", "www.bitstamp.net"],
+    x402: true,
+  },
+  {
+    id: "pool.snapshot",
+    version: "1.0.0",
+    title: "QoreAMM liquidity snapshot, signed",
+    description:
+      "Reserves, spot price, depth at several sizes and recent Sync and Swap events of the qETH/qUSD pool (testnet test tokens) on QoreChain, read from the chain and signed with the gateway's ML-DSA-87 key.",
+    priceUqor: "2000",
+    allowedDestinations: ["evm-testnet.qore.host"],
+    x402: true,
   },
 ];
 

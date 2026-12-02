@@ -5,7 +5,7 @@
 import { useMemo, useState } from "react";
 import { CONTROL_URL, short, type Status } from "./api.ts";
 import { useSentinel, weiToQor } from "./sentinelApi.ts";
-import "./security.css";
+import { AddressChip, PageHeader, Pill, TxLink } from "./ui/index.ts";
 
 function Snippet({ code }: { code: string }) {
   const [copied, setCopied] = useState(false);
@@ -124,7 +124,11 @@ curl -s -X POST ${base}/api/mcp -H 'content-type: application/json' \\
   const ex = status.network.explorer;
 
   return (
-    <main className="sec">
+    <>
+      <PageHeader eyebrow="Build · Developers" title="Developers" meta={<Pill tone="accent">x402 · qorechain-exact</Pill>}>
+        SDK snippets, the API and MCP endpoints, your capabilities in CapabilityRegistry, and what they earned, read from the chain.
+      </PageHeader>
+    <div className="board sec dev">
       <section className="card">
         <h2>SDK and clients</h2>
         <p className="muted">TypeScript from this repository (@qorax/core), MCP for AI assistants, or plain HTTP.</p>
@@ -169,9 +173,7 @@ curl -s -X POST ${base}/api/mcp -H 'content-type: application/json' \\
         <div className="row">
           <h2>Your capabilities on chain</h2>
           {report && (
-            <a href={`${ex}/address/${report.contracts.registries?.capabilityRegistry ?? ""}`} target="_blank" rel="noreferrer">
-              CapabilityRegistry ↗
-            </a>
+            <AddressChip address={report.contracts.registries?.capabilityRegistry ?? ""} label="CapabilityRegistry" explorer={ex} />
           )}
         </div>
         {!report ? (
@@ -237,9 +239,7 @@ curl -s -X POST ${base}/api/mcp -H 'content-type: application/json' \\
               <div key={e.provider}>
                 <p className="muted">
                   Provider{" "}
-                  <a href={`${ex}/address/${e.provider}`} target="_blank" rel="noreferrer">
-                    {short(e.provider, 6)}
-                  </a>
+                  <AddressChip address={e.provider} explorer={ex} />
                   {e.provider.toLowerCase() === status.provider.toLowerCase() ? " (this backend's PROVIDER_ADDRESS)" : ""}
                 </p>
                 <div className="stats">
@@ -274,9 +274,7 @@ curl -s -X POST ${base}/api/mcp -H 'content-type: application/json' \\
                       <span>
                         x402 · {weiToQor(p.amountWei)} QOR from {short(p.from, 4)}
                       </span>
-                      <a href={`${ex}/tx/${p.tx}`} target="_blank" rel="noreferrer">
-                        {new Date(p.at).toLocaleString()} ↗
-                      </a>
+                      <TxLink href={`${ex}/tx/${p.tx}`} label={new Date(p.at).toLocaleString()} />
                     </li>
                   ))}
                 </ul>
@@ -286,6 +284,7 @@ curl -s -X POST ${base}/api/mcp -H 'content-type: application/json' \\
         )}
         <p className="muted">From the chain only: TaskEscrow Charged events to the provider, and plain transfers to its x402 payTo found through QoreChain's REST index.</p>
       </section>
-    </main>
+    </div>
+    </>
   );
 }

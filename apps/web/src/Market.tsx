@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { CONTROL_URL, short } from "./api.ts";
-import "./market.css";
+import { CONTROL_URL } from "./api.ts";
+import { AddressChip, BlockHeight, Button, EmptyState, GlassPanel, Hash, PageHeader, PqBadge, Skeleton } from "./ui/index.ts";
 
 /**
  * Explore (blueprint 5.3): every capability in the on-chain CapabilityRegistry, with its
@@ -108,44 +108,39 @@ export function Market() {
   const explorer = snap?.network.explorer ?? "https://explore.qore.network";
   return (
     <div className="market">
-      <section className="card market-head">
-        <div className="row">
-          <div>
-            <h2>Explore capabilities</h2>
-            <p className="muted">
-              Everything here is read from QoreChain, not from this server's word: each capability is a provider-signed manifest in CapabilityRegistry,
-              its provider an identity in AgentRegistry, and each version is checked against the chain before it is shown as verified.
-            </p>
-          </div>
-          <button className="secondary small" onClick={() => void load()} disabled={loading}>
-            {loading ? "Reading the chain..." : "Refresh"}
-          </button>
-        </div>
-        {snap && (
-          <ul className="registries">
-            <li>
-              <span className="muted">CapabilityRegistry</span>{" "}
-              <a href={`${explorer}/address/${snap.registries.capabilityRegistry}`} target="_blank" rel="noreferrer">
-                {short(snap.registries.capabilityRegistry, 6)}
-              </a>
-            </li>
-            <li>
-              <span className="muted">AgentRegistry</span>{" "}
-              <a href={`${explorer}/address/${snap.registries.agentRegistry}`} target="_blank" rel="noreferrer">
-                {short(snap.registries.agentRegistry, 6)}
-              </a>
-            </li>
-            <li>
-              <span className="muted">{snap.network.chainId}</span>
-              {snap.block ? ` · block ${Number(snap.block).toLocaleString()}` : ""} · read {new Date(snap.readAt).toLocaleTimeString()}
-            </li>
-          </ul>
-        )}
-      </section>
+      <PageHeader
+        eyebrow="Chain · Market"
+        title="Capability market"
+        meta={
+          <Button size="sm" icon="refresh" onClick={() => void load()} loading={loading}>
+            {loading ? "Reading the chain…" : "Refresh"}
+          </Button>
+        }
+      >
+        Read from QoreChain, not from this server's word: each capability is a provider-signed manifest in CapabilityRegistry, its provider an identity in
+        AgentRegistry, and each version is checked against the chain before it shows as verified.
+      </PageHeader>
+      {snap && (
+        <ul className="registries">
+          <li>
+            <AddressChip address={snap.registries.capabilityRegistry} label="CapabilityRegistry" explorer={explorer} />
+          </li>
+          <li>
+            <AddressChip address={snap.registries.agentRegistry} label="AgentRegistry" explorer={explorer} />
+          </li>
+          <li className="muted">
+            {snap.block ? <BlockHeight value={snap.block} label="read at" explorer={explorer} /> : snap.network.chainId} · {new Date(snap.readAt).toLocaleTimeString()}
+          </li>
+        </ul>
+      )}
 
       {error && <p className="banner bad">Could not read the registries: {error}</p>}
-      {!snap && !error && <p className="empty">Reading CapabilityRegistry and AgentRegistry from the chain...</p>}
-      {snap && snap.capabilities.length === 0 && <p className="empty">No capability is registered on chain yet.</p>}
+      {!snap && !error && (
+        <GlassPanel>
+          <Skeleton lines={6} height={14} />
+        </GlassPanel>
+      )}
+      {snap && snap.capabilities.length === 0 && <EmptyState title="No capability is registered on chain yet" />}
 
       {snap?.capabilities.map((c) => <CapabilityCard key={c.capabilityId} c={c} explorer={explorer} />)}
     </div>
@@ -157,16 +152,18 @@ function CapabilityCard({ c, explorer }: { c: Capability; explorer: string }) {
   const p = c.provider;
   const verified = Boolean(live?.verified.ok);
   return (
-    <section className="card cap">
+    <GlassPanel className="cap">
       <header className="cap-head">
         <div>
           <h2>{c.title ?? c.capabilityId}</h2>
           <code>{c.capabilityId}</code>
           {c.latestVersion && <span className="muted"> · latest {c.latestVersion}</span>}
         </div>
-        <span className={verified ? "verdict ok" : "verdict bad"} title="verifyManifestOnChain on the stored manifest">
-          {verified ? "✓ Verified against chain" : "✗ Not verified"}
-        </span>
+        <PqBadge
+          state={verified ? "verified" : "failed"}
+          text={verified ? "✓ manifest verified on chain" : "✗ not verified"}
+          title="verifyManifestOnChain on the stored manifest"
+        />
       </header>
       {c.description && <p className="muted">{c.description}</p>}
 
@@ -185,9 +182,7 @@ function CapabilityCard({ c, explorer }: { c: Capability; explorer: string }) {
               </li>
               <li>
                 <span>Address</span>
-                <a href={`${explorer}/address/${p.qorAddress}`} target="_blank" rel="noreferrer" title={p.evmAddress}>
-                  {short(p.qorAddress ?? "", 8)}
-                </a>
+                <AddressChip address={p.qorAddress ?? ""} explorer={explorer} />
               </li>
               <li>
                 <span>ML-DSA-87 key</span>
@@ -233,9 +228,7 @@ function CapabilityCard({ c, explorer }: { c: Capability; explorer: string }) {
                   </li>
                   <li>
                     <span>Pays</span>
-                    <a href={`${explorer}/address/${live.x402.payTo}`} target="_blank" rel="noreferrer">
-                      {short(live.x402.payTo, 6)}
-                    </a>
+                    <AddressChip address={live.x402.payTo} explorer={explorer} />
                   </li>
                   <li>
                     <span>Resource</span>
@@ -243,7 +236,7 @@ function CapabilityCard({ c, explorer }: { c: Capability; explorer: string }) {
                   </li>
                   <li>
                     <span>Terms hash</span>
-                    <code title={live.x402TermsHash}>{short(live.x402TermsHash, 6)}</code>
+                    <Hash value={live.x402TermsHash} chars={6} copy />
                   </li>
                 </>
               ) : (
@@ -288,7 +281,7 @@ function CapabilityCard({ c, explorer }: { c: Capability; explorer: string }) {
 
       <h3>Versions</h3>
       <div className="versions-wrap">
-        <table className="accounts versions">
+        <table className="data versions">
           <thead>
             <tr>
               <th>Version</th>
@@ -321,9 +314,9 @@ function CapabilityCard({ c, explorer }: { c: Capability; explorer: string }) {
                 </td>
                 <td>{v.priceQor} QOR</td>
                 <td>
-                  <code title={v.manifestHash}>{short(v.manifestHash, 4)}</code>
+                  <Hash value={v.manifestHash} chars={4} copy />
                 </td>
-                <td>{v.artifactHash ? <code title={`${v.artifactHash} (${v.runtimeProfile ?? ""})`}>{short(v.artifactHash, 4)}</code> : "–"}</td>
+                <td>{v.artifactHash ? <Hash value={v.artifactHash} chars={4} /> : "–"}</td>
                 <td className="muted">{date(v.publishedAt)}</td>
                 <td>
                   {v.validations.length === 0 ? (
@@ -331,7 +324,7 @@ function CapabilityCard({ c, explorer }: { c: Capability; explorer: string }) {
                   ) : (
                     v.validations.map((x) => (
                       <span key={x.requestHash} className="chip" title={`validator ${x.validator}`}>
-                        {x.responded ? `${x.response}/100` : "pending"} by {short(x.validator, 4)}
+                        {x.responded ? `${x.response}/100` : "pending"} by {x.validator.slice(0, 6)}…{x.validator.slice(-4)}
                       </span>
                     ))
                   )}
@@ -357,6 +350,6 @@ function CapabilityCard({ c, explorer }: { c: Capability; explorer: string }) {
           </ul>
         </details>
       )}
-    </section>
+    </GlassPanel>
   );
 }

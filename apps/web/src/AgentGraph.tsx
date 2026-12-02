@@ -1,5 +1,5 @@
-import { qorFromWei, short, type TeamAgent, type TeamState } from "./api.ts";
-import "./agent-graph.css";
+import { qorFromWei, type TeamAgent, type TeamState } from "./api.ts";
+import { AddressChip, Hash, TxLink } from "./ui/index.ts";
 
 /**
  * Mission Control's agent graph: the lead and its children, each with its own key and its
@@ -74,9 +74,7 @@ export function AgentGraph({ team }: { team: TeamState }) {
                 {b.url && (
                   <>
                     {" "}
-                    <a href={b.url} target="_blank" rel="noreferrer">
-                      tx ↗
-                    </a>
+                    <TxLink href={b.url} label="refusal tx" />
                   </>
                 )}
               </span>
@@ -99,19 +97,17 @@ function Node({ a, delegated }: { a: TeamAgent; delegated?: number }) {
       </header>
       <dl>
         <dt>Identity</dt>
-        <dd title={a.address}>
-          {short(a.address, 4)}
-          {a.keyFingerprint && <span className="muted"> · key {a.keyFingerprint.slice(0, 8)}</span>}
+        <dd>
+          <AddressChip address={a.address} plain copy={false} />
+          {a.keyFingerprint && <span className="muted"> · ML-DSA-87 {a.keyFingerprint.slice(0, 8)}</span>}
         </dd>
         <dt>Grant</dt>
         <dd>
           {a.grantHash ? (
             a.grantUrl ? (
-              <a href={a.grantUrl} target="_blank" rel="noreferrer" title={a.grantHash}>
-                {short(a.grantHash, 4)} ↗
-              </a>
+              <TxLink href={a.grantUrl} hash={a.grantHash} />
             ) : (
-              <span title={a.grantHash}>{short(a.grantHash, 4)}</span>
+              <Hash value={a.grantHash} chars={4} />
             )
           ) : (
             <span className="muted">none</span>

@@ -46,6 +46,7 @@ import {
   type X402Terms,
 } from "@qorax/core";
 import type { CapabilityManifest } from "./capabilities.ts";
+import type { L2PaymentConfig } from "./x402-l2.ts";
 
 export type { X402Terms };
 
@@ -115,6 +116,8 @@ export interface X402Config {
   maxPaymentAgeSeconds?: number;
   /** Default 300 s. */
   maxTimeoutSeconds?: number;
+  /** Also offer "qorechain-l2" (the QoreAgent L2) next to "qorechain-exact". See x402-l2.ts. */
+  l2?: L2PaymentConfig;
 }
 
 export const x402Resource = (capabilityId: string) => `/x402/${capabilityId}`;

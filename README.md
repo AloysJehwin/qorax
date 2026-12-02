@@ -1,172 +1,195 @@
-# Qorax
+# Qorax · Liquidity Guardian
 
-**Agents own permissions, not secrets.** Qorax lets AI agents do paid work for you on QoreChain without ever holding your keys, a provider's API key, or unbounded spending power. Every limit is enforced by the chain, the gateway or an isolated runtime, never by the model's promise to behave.
+**Post-quantum AI agents that guard your on-chain liquidity, and can't touch your keys or step outside your mandate.**
 
-Built for QoreChain *Build Before Q-Day*, category **Post-Quantum AI Agents**, as an implementation of the QoreOS blueprint: secretless execution, post-quantum authorization, an x402 agent registry, sealed on-chain deliverables, an Agent Factory and an independent Sentinel.
+Qorax agents watch oracle prices and pool liquidity for your treasury or LP position, and rebalance or cash out only inside a mandate your vault enforces on chain. Every price they act on is signed with ML-DSA-87 and checked by QoreChain's `pqcVerify`. Every data tick they buy is an x402 micro-payment on **QoreAgent L2**, our own optimistic rollup settled on QoreChain. Every decision comes back to you as a sealed, on-chain record that only your wallet can open.
 
-**Live console:** [qorax-navy.vercel.app](https://qorax-navy.vercel.app). It runs real tasks on the QoreChain testnet. Viewing is open; starting tasks or changing limits needs the access code given in the submission, so the demo wallet's test funds can't be drained.
+Built for QoreChain *Build Before Q-Day*, category **Post-Quantum AI Agents**.
 
-| Track requirement | Where Qorax meets it |
-|---|---|
-| Scoped EVM windows | Owner and agent each open their own window, limited to the contracts they need (`allowedTargets`, max txs, max value, block lifetime) |
-| Enforceable spending policies | TaskEscrow budgets and per-call caps; PolicyManager grants whose child grants can never exceed the parent; the agent's smart-account spending link (1 QOR per payment, 3 QOR per day) |
-| Authenticated agent messaging | Every owner→gateway, agent→gateway and child-agent message is an ML-DSA-87 envelope, checked against a key registered on chain (or committed in an on-chain child grant), with nonce, expiry, chain id and recipient |
-| `pqcVerify` on chain | TaskEscrow pays only against gateway receipts verified by `pqcVerify`; the registries verify provider manifests, identity consent and deliverable signatures the same way |
-| A real agent workflow | A lead agent delegates to research, analysis and presentation agents; research is live web search, analysis runs your spreadsheet in a sandbox, and the deck is minted to your wallet |
+**Live console:** [qorax-navy.vercel.app](https://qorax-navy.vercel.app). Viewing is open; actions that spend the demo wallet's test funds need the access code given in the submission.
+
+![Guardian overview](docs/ui/guardian-1440.jpg)
 
 ## How it works
 
+1. **You set the rules.** Connect QoreX, deposit into your **AgentVault** and sign a mandate. The mandate names:
+   - the pool;
+   - the most the agent may trade per transaction and per day;
+   - the most slippage allowed against the oracle;
+   - a cash-out price;
+   - a data budget;
+   - an expiry.
+2. **The watcher pays per tick, on L2.** Every few seconds it buys a post-quantum-signed oracle price (the median of Coinbase, Kraken and Bitstamp) and a signed pool snapshot from the gateway. Each is paid as an x402 micro-payment on QoreAgent L2: instant receipts, settled to L1 in batches.
+3. **The analyst decides.** It computes:
+   - how far the pool is from the oracle;
+   - depth;
+   - volatility;
+   - the cap left today.
+
+   Periodic risk runs happen in an isolated sandbox with no network.
+4. **The executor acts inside the mandate.** It rebalances through the vault with a fresh PQ-signed oracle report. The vault itself refuses:
+   - any other executor or pool;
+   - any trade over the caps;
+   - a price outside the slippage bound;
+   - a stale or forged report.
+5. **You get a sealed record.** At the end of a session, the report is:
+   - encrypted to your wallet's ML-KEM-1024 key;
+   - stored on chain;
+   - signed by the agent;
+   - minted to you as an ERC-721.
+6. **Nobody has to be trusted.** A Sentinel re-checks every trade against the mandate in force and every oracle signature. A watchtower re-executes every L2 batch and challenges fraud.
+
 ```mermaid
 flowchart LR
-    O[Owner<br/>QoreX wallet] -- deposit budget --> E[TaskEscrow]
-    O -- task grant --> PM[PolicyManager]
-    O -- signed grant --> G
-    L[Lead agent] -- child grants --> PM
-    L --> R[Research agent] & A[Analysis agent] & P[Presentation agent]
-    R & A & P -- signed calls --> G[Gateway<br/>vault, egress guard]
-    G -- sealed credential --> T[Tavily, Claude]
-    G -- spreadsheet --> S[Sandbox<br/>no network]
-    CR[CapabilityRegistry<br/>x402 terms] -. discover, 402, pay .-> G
-    G -- ML-DSA-87 receipt --> L
-    L -- settle, pqcVerify --> E
-    L -- sealed deck + report --> D[DeliverableRegistry<br/>ERC-721 to owner]
-    SN[Sentinel] -. reads chain only .-> E & PM & CR & D
+    U[You · QoreX] -- mandate, deposit --> V[AgentVault]
+    U -- cash in --> R[AgentRollup · L2]
+    W[Watcher] -- x402 over L2 --> G[Gateway · vault, egress guard]
+    G -- ML-DSA-87 price --> W
+    W --> A[Analyst · sandbox] --> X[Executor]
+    X -- rebalance + PQ report --> V
+    V -- pqcVerify --> O[QoreOracle]
+    V -- swap --> P[QoreAMM]
+    R -- batches, pqcVerify --> L1[(QoreChain L1)]
+    T[Watchtower] -. challenge .-> R
+    X -- sealed report --> D[DeliverableRegistry · ERC-721 to you]
+    S[Sentinel] -. reads chain .-> V & R & O & D
 ```
 
-1. **Owner** deposits a task budget in TaskEscrow, records the grant in PolicyManager and signs a grant for the gateway.
-2. **Lead agent** plans, then gives each child agent its own ML-DSA-87 key and an on-chain child grant for exactly one capability and price. The chain refuses a child grant larger than what the parent has left.
-3. **Gateway** checks each call against the envelope, the on-chain grant and an atomic budget reservation, uses its own sealed credential upstream, refuses any destination outside the capability's manifest, and signs a usage receipt.
-4. **Analysis** runs your spreadsheet in an isolated sandbox with no network; the presentation agent sees only the aggregates.
-5. **Lead** settles the receipts in TaskEscrow, where `pqcVerify` checks each one.
-6. **Delivery:** the deck and report are encrypted to your wallet's ML-KEM-1024 key, stored on chain, signed by the agent and minted to your wallet as ERC-721 tokens. Only you can open them.
-7. Whatever budget is left returns to you when the task closes.
+## Proof on testnet
 
-Any capability can also be bought per call: an agent finds it in CapabilityRegistry, verifies the signed manifest on chain, gets an HTTP 402, pays on QoreChain and calls it (x402 HTTP shapes with a custom QoreChain scheme).
+The full Guardian session ran on 2026-12-02, 03:13–03:23 UTC ([docs/guardian.md](docs/guardian.md) §5b):
 
-## What's built, and what's real on testnet
+| | |
+|---|---|
+| Oracle and pool ticks bought | **105 ticks, 210 paid calls**; 0 bad signatures |
+| L2 batches | **7** ([#6](https://explore.qore.network/tx/0x164d7c035c641a85dda71e6051d90bf0e41ffb4a244ad2651237d819ffa3388a) … [#12](https://explore.qore.network/tx/0xd2c79259f0f8941d4b67cab51232400966e19f5ddf69466a4da835601d3043c8)), 18–36 payments each |
+| Rebalances | **2** ([sold 0.43 qETH](https://explore.qore.network/tx/0x2f3c2c3b03e5f0127013f4de8cae4059eb47943d8a965e551f5f205381379630), [bought 0.60 qETH, clamped to the 1,000 qUSD cap](https://explore.qore.network/tx/0xb67170593d629a7802dc46bf03a90af174f8a1bd66aefc483ad2021fda95b1be)) |
+| Refused by the vault | Over-cap trade: `OverPerTxCap`, [mined](https://explore.qore.network/tx/0x7a818cd85e6c203c5577813da0e10d80cf1b655f0e526325cb0e46d907d319cf) in the first session. Six more refusal types (stale report, forged report, wrong pool…) checked against live state ([docs/defi.md](docs/defi.md)) |
+| Risk runs in the sandbox | 8 (Docker, no network) |
+| Sealed session report | [Token #4](https://explore.qore.network/tx/0x1750733a5de1735b5c08557c0758a2c04cedb44431e13da291ec24ba36226761), minted to the owner; verifies and decrypts |
+| Data budget | Stopped itself at exactly 0.42 of 0.42 QOR |
 
-Every row below says whether it ran on the Diana testnet, ran only locally, or is a design. Explorer links are in the linked docs.
+## QoreAgent L2
 
-| Part | State | Evidence |
+QoreChain's native rollup module costs about 11,004 QOR to register. So Qorax runs an **app-specific optimistic rollup** with its own settlement contract, AgentRollup, on the EVM lane ([docs/l2.md](docs/l2.md)):
+
+- **Payments:** the payer signs a cumulative voucher with ML-DSA-87, and the sequencer answers instantly with a receipt signed by its bonded ML-DSA-87 key. A batch carries one voucher per payer-payee pair, however many payments are behind it.
+- **Data on L1:** batch data is calldata on L1, and the batch signature is verified on chain with `pqcVerify`.
+- **Fraud proofs:** any single step can be challenged and is re-executed by the contract. On testnet, a deliberately forged batch was [challenged](https://explore.qore.network/tx/0x9fc78a318a41fb4f567f6f09b18bca8008f245411a30e63dcf7b44b9b2338622) by the watchtower, **rejected on chain**, and the cheating sequencer's bond was slashed.
+- **Withdrawals:** paid by Merkle proof after the challenge window, once. Early and double claims were refused on testnet. v2 accepts withdrawals signed in the browser by QoreX.
+- **Cost, measured:**
+  - 0.00107 QOR per charge at 50 payments per batch, **27 times cheaper than an L1 escrow charge** (0.029);
+  - 0.0018 QOR per call in the 5-second-tick Guardian session;
+  - the L2 beats a plain L1 transfer from about 23 payments per batch.
+
+## Built on QoreChain's post-quantum stack
+
+| Track requirement | Where Qorax meets it |
+|---|---|
+| Scoped EVM windows | Owner, agent and sequencer each act inside their own window, limited to the contracts they need |
+| Enforceable spending policies | The AgentVault mandate (caps, slippage against the oracle, pool list, expiry); PolicyManager grants and child grants; TaskEscrow budgets; the agent's smart-account spending link |
+| Authenticated agent messaging | ML-DSA-87 envelopes between owner, agents and gateway, checked against keys on chain; L2 vouchers and receipts are ML-DSA-87 too |
+| `pqcVerify` on chain | Oracle price reports, L2 batches and fraud proofs, gateway receipts, provider manifests, deliverable signatures |
+| A real agent workflow | The Guardian above, running live on testnet |
+
+## Everything in the repo, and what's real
+
+| Part | State | Doc |
 |---|---|---|
-| **TaskEscrow + `pqcVerify` receipts** | On testnet at [`0x1ef2ab13…69c0`](https://explore.qore.network/address/0x1ef2ab130d4e50c80c510c2c3a9485f6896569c0); 25 settled receipts re-verified off chain by the Sentinel; replays refused | [architecture](docs/architecture.md), [metrics](docs/metrics.md) |
-| **On-chain registries** (agent identity with reputation, capabilities, policy, receipts, deliverables) | On testnet; owner, gateway and agent identities; the gateway's 4 capabilities plus factory-made ones published with ML-DSA-87 signatures verified on chain; tampered manifest and replayed publish refused | [registry](docs/registry.md) |
-| **x402 agent registry** | On testnet: discover in the registry → verify manifest (9/9 checks) → 402 → pay → call; usage receipt anchored in ReceiptRegistry; payment replay refused | [market](docs/market.md), [gateway security](docs/gateway-security.md) |
-| **Sealed deliverables** (ML-KEM-1024 + X25519, content-addressed, agent-signed, ERC-721 to the owner) | On testnet: tokens minted to the owner, verified over MCP, decrypted, accepted on chain | [deliverables](docs/deliverables.md) |
-| **Agent team and delegation** | On testnet: three child grants, an over-budget child grant refused on chain (`ExceedsParentBudget`), a revoked child refused by the gateway, receipts settled | [agent team](docs/agent-team.md) |
-| **Spreadsheet analysis in a sandbox** (`data.analyze`) | Runs in Docker (`--network none`, read-only, capped); published on chain. Vercel Sandbox backend built but not run live | [sandbox](docs/sandbox.md) |
-| **Agent Factory and workflow-to-skill** | On testnet: a generated tool published, run only inside the sandbox after artifact-hash and pin checks, revoked version refused, rollback; a workflow skill published and offered as an MCP prompt. Tools came from the labelled template generator (no Anthropic key) | [agent factory](docs/agent-factory.md) |
-| **Qore Connect (MCP)** | All blueprint tools plus `verify_deliverable`; approvals only on the console, owner-signed. One task run end to end from the official MCP client on testnet. Claude Code/Desktop config snippets not yet tested | [mcp](docs/mcp.md) |
-| **Credential vault and egress guard** | Vault seals provider keys with QoreSeal; egress allows only manifest destinations and blocks private, metadata and rebinding addresses. Live runs used the raw-key fallback until the keys are migrated | [gateway security](docs/gateway-security.md) |
-| **Sentinel, Security Center, Developer Console** | Real scans of the chain: escrow invariants, every receipt re-verified, registry, grants, windows; screens in the console | [sentinel](docs/sentinel.md) |
-| **Live attack run** | 35 of 35 attempts refused on testnet (poisoned tool, SSRF, sandbox escape, tampered receipts and manifests, over-limit and post-revoke payments, out-of-window tx) | [attack evidence](docs/attack-evidence.md) |
-| **Metrics (blueprint §19)** | Measured, with conditions: completion rate, time to deck, receipts re-verified, concurrency caps held, no credential leaks found | [metrics](docs/metrics.md) |
-| **QoreAgent payment rollup and watchtower** | **Simulated:** registering a rollup needs ~11,004 QOR of stake and bond. The watchtower is real and read-only: it rebuilt live rollups from L1 data and found 4 invalid batches (each later rejected on chain). Benchmark: L1 escrow 0.029 QOR per charge vs 0.112 on a rollup today | [rollup](docs/rollup.md) |
-| **Confidential execution (TEE)** | **Design only:** no attested hardware is available here | [confidential execution](docs/confidential-execution.md) |
-| **Claude as planner** | Built and tested against a stand-in model; not run live (needs `ANTHROPIC_API_KEY`). Live runs use the labelled scripted plan | [architecture](docs/architecture.md) |
+| **Liquidity Guardian** (watcher, analyst, executor, reporter; API, MCP tools, CLI) | On testnet; see the table above | [guardian](docs/guardian.md) |
+| **QoreAgent L2** (AgentRollup, sequencer, watchtower, x402 over L2) | On testnet: 450+ payments, fraud proof upheld, withdrawals | [l2](docs/l2.md) |
+| **DeFi primitives** (qUSD and qETH test tokens, QoreAMM, QoreOracle PQ pull oracle, AgentVault) | On testnet; tokens are test tokens with no value; the market bot is labelled as simulated | [defi](docs/defi.md) |
+| **Wallet** (QoreX connect, live balances, cash in and out, fund agent, charges ledger, browser-signed approvals and L2 withdrawals) | Built and tested with a mocked QoreX; not yet tried with the real extension. The server-signed demo wallet is labelled | [wallet](docs/wallet.md) |
+| **Console** (muted burgundy, full-page, on-chain-first: Guardian, New mandate, Live, L2, Proof, Market, Wallet, Security, Studio, Developers) | Built; screenshots in `docs/ui/` | [ui](docs/ui.md) |
+| **On-chain registries** (ERC-8004-style identity and reputation, capabilities with x402 terms, PolicyManager, ReceiptRegistry, DeliverableRegistry) | On testnet | [registry](docs/registry.md) |
+| **x402 agent registry** (discover on chain, 402, pay, call) | On testnet, over L1 and L2 | [market](docs/market.md) |
+| **Sealed deliverables** (ML-KEM-1024 + X25519, ERC-721 to the owner) | On testnet: tokens #1–#4 | [deliverables](docs/deliverables.md) |
+| **Gateway security** (sealed credential vault, egress and SSRF guard) | Built and attack-tested; live keys still use the raw-key fallback until migrated | [gateway security](docs/gateway-security.md) |
+| **Sandbox** (Docker; Vercel Sandbox online) | Docker real, with 10 escape probes contained; Vercel Sandbox built, not run live | [sandbox](docs/sandbox.md) |
+| **Agent team and delegation, Agent Factory, MCP server** | On testnet | [agent team](docs/agent-team.md), [agent factory](docs/agent-factory.md), [mcp](docs/mcp.md) |
+| **Sentinel, metrics, live attack run** | Real; 35 of 35 attacks refused | [sentinel](docs/sentinel.md), [attack evidence](docs/attack-evidence.md), [metrics](docs/metrics.md) |
+| **Native QoreChain rollup (x/rdk)** | Researched and simulated: registering needs about 11,004 QOR. The watchtower audits live rollups read-only | [rollup](docs/rollup.md) |
+| **Confidential execution (TEE)** | Design only | [confidential execution](docs/confidential-execution.md) |
+| **Claude as planner and tool generator** | Built; not run live (needs `ANTHROPIC_API_KEY`) | [architecture](docs/architecture.md) |
 
-**Tests:** 454 passing: 65 contract tests (Hardhat, against mock PQC precompiles at their real addresses) and 389 package tests, including the sandbox's escape probes run for real in Docker.
-
-Known limits are listed in each doc: the gateway is trusted to meter honestly (bounded by caps, budgets and allowlists), its grants, nonces and reservations live in memory, and online the owner, gateway and agents share one Vercel function (locally they are separate processes).
+**Known limits:**
+- The vault records the data budget but can't see x402 payments; the agent and gateway enforce it.
+- The gateway is trusted to meter honestly, within caps and allowlists.
+- The L2 has no escape hatch yet if no sequencer posts.
+- Online, the owner, gateway and agents share one Vercel function; locally they are separate processes.
 
 ## Repository
 
 | Path | What |
 |---|---|
-| `packages/core` | QoreChain plumbing: accounts, hybrid-signed txs, EVM windows, agent links, ML-DSA-87 envelopes, receipts, registry clients, manifests, x402 client, sealed delivery |
-| `packages/vault` | Sealed provider credentials with scoped release and audit |
-| `packages/sandbox` | Isolated runtime (Docker, Vercel Sandbox) and `data.analyze` |
-| `packages/factory` | Agent Factory: generate, check, quarantine-test, review, sign, publish |
-| `packages/store` | Small key-value and blob store (filesystem, optional encrypted Vercel Blob) |
-| `contracts` | Hardhat 3: TaskEscrow, AgentRegistry, CapabilityRegistry, PolicyManager, ReceiptRegistry, DeliverableRegistry, DeliverableData |
-| `apps/gateway` | Tool broker: grants, policy checks, budgets, vault, egress guard, x402, receipts, generated-tool executor, audit stream |
-| `apps/agent` | Lead agent and team: planner, delegation, settlement, deck, sealed delivery |
-| `apps/control` | The owner's local control API (127.0.0.1 only) |
-| `apps/hosted` | The same backend as one streaming Vercel function (`pnpm build:vercel`) |
-| `apps/mcp` | Qore Connect: MCP server over stdio and Streamable HTTP |
-| `apps/sentinel` | Independent monitor, metrics and the attack script |
-| `apps/rollup` | QoreAgent rollup: sequencer, batcher, watchtower, benchmark |
-| `apps/web` | The console: New task, Mission Control, Explore, Studio, Wallet & limits, Proof, Security Center, Developers |
-| `scripts` | Owner CLIs: wallet, task, registry, deliverable, factory, vault |
-
-Each process has its own env file: the root `.env` (owner), `apps/gateway/.env` and `apps/agent/.env`. The agent never loads the others. Registry addresses are built in; no new settings are needed for the testnet deployment.
+| `packages/guardian` | The Liquidity Guardian: runner, decision rules, API, MCP source, CLI |
+| `packages/core` | QoreChain plumbing: accounts, windows, envelopes, receipts, registry, DeFi and L2 clients, x402, sealed delivery |
+| `contracts` | TaskEscrow, AgentRollup, QoreOracle, QoreAMM, AgentVault and its factory, test tokens, the five registries, DeliverableData |
+| `apps/rollup` | QoreAgent L2: sequencer, watchtower, benchmark; plus the x/rdk research tools |
+| `apps/gateway` | Tool broker: x402 over L1 and L2, oracle and pool capabilities, vault, egress guard, receipts, policy checks |
+| `apps/web` | The console |
+| `apps/control`, `apps/hosted` | The owner's API, locally and as one streaming Vercel function |
+| `apps/agent`, `apps/mcp`, `apps/sentinel` | Agent team, Qore Connect (MCP), the Sentinel |
+| `packages/sandbox`, `packages/vault`, `packages/factory`, `packages/store` | Isolated runtime, credential vault, Agent Factory, store |
 
 ## Quick start (testnet)
 
-Requires Node 22+ (24 recommended), pnpm and, for the sandbox, Docker.
+Requires Node 22+ (24 recommended), pnpm and Docker.
 
 ```bash
 pnpm install
+```
+
+```bash
 pnpm contracts:build
+```
+
+```bash
 pnpm test
 ```
 
-**Owner wallet.** Use a QoreX wallet made only for development. Put its recovery phrase after `QORE_MNEMONIC=` in `.env`; the phrase gives both the secp256k1 and the ML-DSA-87 key.
-
-```bash
-pnpm wallet status
-```
-
-That prints the address to fund: the phrase's **Ethereum account (coin 60)**, not QoreX's default "Account 1" (coin 118). Then register the key:
-
-```bash
-pnpm wallet register
-```
-
-**Gateway and agent keys.** Generate, fund at https://dashboard.qorechain.io/faucet, then register:
+Put a development QoreX wallet's recovery phrase after `QORE_MNEMONIC=` in `.env`, then `pnpm wallet status` and `pnpm wallet register`. Generate and register the gateway and agent keys with:
 
 ```bash
 pnpm keys:gateway
+```
+
+```bash
 pnpm keys:agent
+```
+
+```bash
 pnpm gateway:register
+```
+
+```bash
 pnpm agent register
 ```
 
-**Sandbox image** (for `data.analyze` and the Agent Factory):
+Contract addresses are built in, so no other settings are needed.
+
+Run the L2 sequencer, the gateway with x402 over L2, and a Guardian session:
 
 ```bash
-pnpm sandbox:build-image
-```
-
-**Seal key for deliverables.** Publishes your wallet's ML-KEM-1024 public key in AgentRegistry, so agents can encrypt deliverables to you:
-
-```bash
-pnpm deliverable publish-key
-```
-
-**Run the console.** Starts the gateway (`:8787`), the control API (`127.0.0.1:8788`) and the console (`:5173`):
-
-```bash
-pnpm dev
-```
-
-Open http://localhost:5173, describe the task, attach a spreadsheet if you like, pick the services and limits, and approve. Mission Control shows the agent team, every grant, call, refusal and transaction until the deliverables are minted to your wallet.
-
-Other entry points:
-
-```bash
-pnpm agent discover-and-call docs.outline '{"findings":["Acme Pro is $12/month"]}'
+QORAX_CHAIN_LOCK=/private/tmp/qorax-chain.lock pnpm rollup l2 serve --port 8790 --interval 90000
 ```
 
 ```bash
-pnpm mcp
+L2_SEQUENCER_URL=http://127.0.0.1:8790 X402_L2=on pnpm gateway
 ```
 
 ```bash
-pnpm sentinel scan
+pnpm guardian session --minutes 10 --tick 5
 ```
 
-```bash
-pnpm deliverable open 1
-```
-
-The full demo flow and the CLI equivalents are in [docs/architecture.md](docs/architecture.md#demo-flow).
+Or open the console with `pnpm dev` and use New mandate and Live. Other useful commands: `pnpm sandbox:build-image`, `pnpm deliverable open <token>`, `pnpm sentinel scan`, `pnpm defi price`.
 
 ## Credits
 
-- [`@qorechain/sdk`](https://www.npmjs.com/package/@qorechain/sdk), [`@qorechain/evm`](https://www.npmjs.com/package/@qorechain/evm) and [`@qorechain/qoreseal`](https://www.npmjs.com/package/@qorechain/qoreseal) (Apache-2.0) for hybrid signing, windows, authenticators, ML-DSA-87 and ML-KEM-1024.
-- Patterns adapted from [qorechain/build-before-qday](https://github.com/qorechain/build-before-qday) (Apache-2.0) and the [QoreChain RDK](https://github.com/qorechain/qorechain-rdk) rules for the rollup.
-- [Model Context Protocol TypeScript SDK](https://github.com/modelcontextprotocol/typescript-sdk), [`@vercel/sandbox`](https://www.npmjs.com/package/@vercel/sandbox), OpenZeppelin Contracts, Hardhat 3, viem, Hono, React and Vite.
+- [`@qorechain/sdk`](https://www.npmjs.com/package/@qorechain/sdk), `@qorechain/evm`, `@qorechain/qoreseal` and `@qorechain/qoresign` (Apache-2.0).
+- Patterns from [qorechain/build-before-qday](https://github.com/qorechain/build-before-qday) and the [QoreChain RDK](https://github.com/qorechain/qorechain-rdk).
+- MCP TypeScript SDK, `@vercel/sandbox`, OpenZeppelin Contracts, Hardhat 3, viem, Hono, React and Vite.
+- Price data from the public Coinbase, Kraken and Bitstamp APIs.
 
 ## License
 

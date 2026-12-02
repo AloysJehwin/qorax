@@ -4,8 +4,8 @@
  */
 import { useState } from "react";
 import { api, short, type Status } from "./api.ts";
+import { AddressChip, Button, PageHeader, Pill, Skeleton, TxLink } from "./ui/index.ts";
 import { ago, revokeGrant, useSentinel, weiToQor, type Report } from "./sentinelApi.ts";
-import "./security.css";
 
 const SEVS = ["critical", "high", "medium", "low", "info"] as const;
 
@@ -33,17 +33,24 @@ export function Security({ status, hosted, onChange }: { status: Status; hosted:
 
   if (!report) {
     return (
-      <main className="sec">
-        <section className="card sec-wide">
-          <h2>Security Center</h2>
-          {error ? <p className="banner bad">Sentinel unavailable: {error}</p> : <p className="muted">Qore Sentinel is reading the chain (about 20 s on a cold start)…</p>}
-          {error && (
-            <button className="secondary" onClick={() => refresh(true)}>
-              Try again
-            </button>
-          )}
-        </section>
-      </main>
+      <>
+        <PageHeader eyebrow="Account · Security" title="Security Center">
+          What is authorized right now, what the gateway refused, what Qore Sentinel found on chain, and the controls to revoke any of it.
+        </PageHeader>
+        <div className="board sec">
+          <section className="card sec-wide">
+            <h2>Qore Sentinel</h2>
+            {error ? <p className="banner bad">Sentinel unavailable: {error}</p> : <p className="muted">Qore Sentinel is reading the chain (about 20 s on a cold start)…</p>}
+            {error ? (
+              <Button onClick={() => refresh(true)} icon="refresh">
+                Try again
+              </Button>
+            ) : (
+              <Skeleton lines={4} height={14} />
+            )}
+          </section>
+        </div>
+      </>
     );
   }
 
@@ -52,13 +59,21 @@ export function Security({ status, hosted, onChange }: { status: Status; hosted:
   const grants = report.policy.grants.filter((g) => g.active || g.revoked);
 
   return (
-    <main className="sec">
+    <>
+      <PageHeader
+        eyebrow="Account · Security"
+        title="Security Center"
+        meta={report ? <Pill tone={report.summary.checksPassed === report.summary.checks ? "ok" : "bad"} dot>{report.summary.checksPassed}/{report.summary.checks} invariants held</Pill> : undefined}
+      >
+        What is authorized right now, what the gateway refused, what Qore Sentinel found on chain, and the controls to revoke any of it.
+      </PageHeader>
+    <div className="board sec">
       <section className="card sec-wide">
         <div className="row">
           <h2>Qore Sentinel</h2>
-          <button className="secondary small" onClick={() => refresh(true)} disabled={loading}>
+          <Button size="sm" icon="refresh" onClick={() => refresh(true)} loading={loading}>
             {loading ? "Scanning…" : "Rescan"}
-          </button>
+          </Button>
         </div>
         <p className="muted">
           An independent monitor that trusts only the chain and signed artifacts. Last scan {new Date(report.generatedAt).toLocaleTimeString()}
@@ -155,9 +170,7 @@ export function Security({ status, hosted, onChange }: { status: Status; hosted:
                 {open.map((t) => (
                   <tr key={t.taskId}>
                     <td>
-                      <a href={`${ex}/tx/${t.openedTx}`} target="_blank" rel="noreferrer">
-                        {short(t.taskId, 4)}
-                      </a>
+                      <TxLink href={`${ex}/tx/${t.openedTx}`} label={short(t.taskId, 4)} />
                     </td>
                     <td className="num">{weiToQor(t.remainingWei)} QOR</td>
                     <td className="num">{t.expired ? <span className="pill warn">expired</span> : ago(t.expiresAt)}</td>
@@ -231,9 +244,7 @@ export function Security({ status, hosted, onChange }: { status: Status; hosted:
                 {grants.map((g) => (
                   <tr key={g.grantHash}>
                     <td>
-                      <a href={`${ex}/tx/${g.recordedTx}`} target="_blank" rel="noreferrer">
-                        {short(g.grantHash, 4)}
-                      </a>
+                      <TxLink href={`${ex}/tx/${g.recordedTx}`} label={short(g.grantHash, 4)} />
                       {g.depth > 0 && <span className="muted"> · delegated (depth {g.depth})</span>}
                     </td>
                     <td>
@@ -259,7 +270,7 @@ export function Security({ status, hosted, onChange }: { status: Status; hosted:
           {report.authorizations.windows.map((w) => (
             <li key={w.address}>
               <span>
-                {w.role} <span className="muted">{short(w.address, 6)}</span>
+                {w.role} <AddressChip address={w.address} explorer={report.network.explorer} />
               </span>
               <span>
                 {w.live ? (
@@ -282,7 +293,8 @@ export function Security({ status, hosted, onChange }: { status: Status; hosted:
       <Identities report={report} />
       <Audit report={report} />
       <DataControl hosted={hosted} />
-    </main>
+    </div>
+    </>
   );
 }
 
@@ -306,9 +318,7 @@ function Identities({ report }: { report: Report }) {
               <tr key={`${a.role}${a.evm}`}>
                 <td>{a.role}</td>
                 <td>
-                  <a href={`${ex}/address/${a.qor}`} target="_blank" rel="noreferrer">
-                    {short(a.qor, 8)}
-                  </a>
+                  <AddressChip address={a.qor} explorer={ex} />
                 </td>
                 <td>{a.pqcRegistered === undefined ? <span className="muted">n/a</span> : a.pqcRegistered ? <span className="pill live">{a.pqcProven ? "registered, proven" : "registered"}</span> : <span className="pill bad">none</span>}</td>
               </tr>
@@ -333,9 +343,7 @@ function Identities({ report }: { report: Report }) {
                 <td className="num">{i.agentId}</td>
                 <td>
                   {roleOf(i.evmAddress) ?? "account"}{" "}
-                  <a href={`${ex}/address/${i.qorAddress}`} target="_blank" rel="noreferrer" className="muted">
-                    {short(i.qorAddress, 6)}
-                  </a>
+                  <AddressChip address={i.qorAddress} explorer={ex} />
                 </td>
                 <td className="muted">{i.endpoint || "none"}</td>
                 <td>
@@ -353,7 +361,7 @@ function Identities({ report }: { report: Report }) {
 function Audit({ report }: { report: Report }) {
   const events = report.gateway.events.slice().reverse();
   return (
-    <section className="card">
+    <section className="card sec-audit">
       <h2>Audit events</h2>
       <p className="muted">
         {report.gateway.reachable
@@ -437,9 +445,9 @@ function DataControl({ hosted }: { hosted: boolean }) {
       </div>
       <div className="row actions">
         <span className="muted">{hosted ? "This browser keeps your hosted task history, deliverables and the access code." : "The local console keeps nothing in the browser except per-tab state."}</span>
-        <button className="secondary" onClick={clear} disabled={cleared}>
+        <Button variant="danger" onClick={clear} disabled={cleared}>
           {cleared ? "Cleared: reload the page" : "Clear this browser's Qorax data"}
-        </button>
+        </Button>
       </div>
     </section>
   );

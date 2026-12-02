@@ -16,7 +16,7 @@
 import type { Address, Hex } from "viem";
 import { x402TermsHash, type CapabilityManifest, type X402Terms } from "./manifest.ts";
 import type { AgentIdentity, CapabilityVersionRecord, ManifestVerification } from "./registry.ts";
-import { X402Error, decodePaymentResponse, x402Fetch, type PaymentRequirements, type PaymentResponse, type X402Event, type X402Payer } from "./x402.ts";
+import { QORECHAIN_EXACT, X402Error, decodePaymentResponse, x402Fetch, type PaymentRequirements, type PaymentResponse, type X402Event, type X402Payer } from "./x402.ts";
 
 /** The registry reads discovery needs. RegistryClient implements all of them. */
 export interface DiscoveryReader {
@@ -28,9 +28,13 @@ export interface DiscoveryReader {
   isPinned(capabilityId: string, version: string, manifestHash: Hex): Promise<boolean>;
 }
 
-/** The terms a 402 offer asks for, in the shape the provider's manifest signs. */
+/**
+ * The terms a 402 offer asks for, in the shape the provider's manifest signs. A
+ * "qorechain-l2" offer is the same published terms paid on another rail, so it is checked
+ * as the "qorechain-exact" terms it stands for (same payee, price and resource).
+ */
 export const termsOfRequirement = (r: PaymentRequirements): X402Terms => ({
-  scheme: r.scheme,
+  scheme: QORECHAIN_EXACT,
   network: r.network as X402Terms["network"],
   resource: r.resource,
   payTo: r.payTo,
@@ -164,6 +168,7 @@ export async function discoverAndCall(reader: DiscoveryReader, o: DiscoverAndCal
       },
       onEvent: (e) => {
         if (e.type === "paid") paymentTx = e.txHash;
+        if (e.type === "paid-l2") paymentTx = e.txId;
         emit(e);
       },
     },

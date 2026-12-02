@@ -6,10 +6,25 @@
  *   X402_MIN_CONFIRMATIONS    confirmations a payment needs (default 1)
  *   X402_MAX_PAYMENT_AGE      oldest payment accepted, seconds (default 900)
  *   *_REGISTRY_ADDRESS        override the built-in registry addresses (packages/core)
+ *   X402_L2=off               do not offer "qorechain-l2" (the QoreAgent L2) next to L1
+ *   L2_SEQUENCER_URL          where payers pay on L2 (default http://127.0.0.1:8790)
+ *   L2_ROLLUP_ADDRESS         override the built-in AgentRollup address
+ *   X402_L2_MAX_RECEIPT_AGE   oldest L2 receipt accepted, seconds (default 300)
  */
 import type { Address, Hex } from "viem";
-import { X402ReceiptBook, registryAddresses, registryClient, type MessageSigner, type QoreNetwork, type RegistryClient } from "@qorax/core";
+import {
+  DEFAULT_SEQUENCER_URL,
+  L2_ENV,
+  X402ReceiptBook,
+  l2RollupAddress,
+  registryAddresses,
+  registryClient,
+  type MessageSigner,
+  type QoreNetwork,
+  type RegistryClient,
+} from "@qorax/core";
 import { viemChainReader, type X402ChainReader, type X402Config } from "./x402.ts";
+import { bondedSequencer, type L2PaymentConfig } from "./x402-l2.ts";
 
 const positiveInt = (v: string | undefined, d: number) => (v && /^\d+$/.test(v.trim()) && Number(v) > 0 ? Number(v) : d);
 
@@ -22,17 +37,38 @@ export interface X402Setup {
   summary: string;
 }
 
+/**
+ * The "qorechain-l2" offer: on by default where AgentRollup is deployed (built-in testnet
+ * address, or L2_ROLLUP_ADDRESS); payers pay at L2_SEQUENCER_URL (default the local
+ * sequencer). X402_L2=off turns it off.
+ */
+export function l2FromEnv(net: QoreNetwork, env: NodeJS.ProcessEnv = process.env): L2PaymentConfig | undefined {
+  if (/^(off|0|false)$/i.test(env.X402_L2?.trim() ?? "")) return undefined;
+  const rollup = l2RollupAddress(net, env);
+  if (!rollup) return undefined;
+  const sequencerUrl = env[L2_ENV.sequencerUrl]?.trim() || DEFAULT_SEQUENCER_URL;
+  return {
+    rollup,
+    sequencerUrl,
+    evmChainId: net.evmChainId,
+    maxReceiptAgeSeconds: positiveInt(env.X402_L2_MAX_RECEIPT_AGE, 300),
+    sequencer: bondedSequencer(net, rollup, sequencerUrl),
+  };
+}
+
 export function x402FromEnv(
   net: QoreNetwork,
   signer: MessageSigner & { evm: string },
-  o: { payTo?: Address; env?: NodeJS.ProcessEnv; chain?: X402ChainReader; registry?: RegistryClient } = {},
+  o: { payTo?: Address; env?: NodeJS.ProcessEnv; chain?: X402ChainReader; registry?: RegistryClient; l2?: L2PaymentConfig | false } = {},
 ): X402Setup {
   const env = o.env ?? process.env;
+  const l2 = o.l2 === undefined ? l2FromEnv(net, env) : o.l2 || undefined;
   const base: X402Config = {
     payTo: o.payTo,
     chain: o.chain ?? viemChainReader(net),
     minConfirmations: positiveInt(env.X402_MIN_CONFIRMATIONS, 1),
     maxPaymentAgeSeconds: positiveInt(env.X402_MAX_PAYMENT_AGE, 900),
+    ...(l2 ? { l2 } : {}),
   };
   if (/^local$/i.test(env.X402_TERMS?.trim() ?? "")) {
     return { config: base, summary: "x402 terms from the local price list (X402_TERMS=local)" };

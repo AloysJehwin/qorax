@@ -18,6 +18,7 @@ import { MAX_EVM_WINDOW_TARGETS, toEvmAddress } from "@qorechain/evm";
 import { createPublicClient, createWalletClient, getAddress, http, isAddress, type Address, type Hex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import type { MessageSigner, UnifiedAccount } from "./accounts.ts";
+import type { L2Client, L2Receipt } from "./l2.ts";
 import { signEnvelope, type Envelope } from "./envelope.ts";
 import { evmChain, txUrl, type QoreNetwork } from "./network.ts";
 import { WEI_PER_UQOR } from "./units.ts";
@@ -25,6 +26,11 @@ import { openWindow, windowStatus } from "./window.ts";
 
 export const X402_VERSION = 1;
 export const QORECHAIN_EXACT = "qorechain-exact";
+/**
+ * The same terms paid on the QoreAgent L2 (see l2.ts): an instant, sequencer-signed receipt
+ * for a payer-signed cumulative voucher, settled to L1 in batches.
+ */
+export const QORECHAIN_L2 = "qorechain-l2";
 export const X402_ENVELOPE_TYPE = "x402-payment";
 /** The envelope's `to`: the gateway, like every other agent-to-gateway message. */
 export const X402_ENVELOPE_TO = "gateway";
@@ -36,7 +42,7 @@ export const X402_RECEIPT_DOMAIN: Address = "0x000000000000000000000000000000000
 
 /** What the server asks for, one entry of a 402 answer's `accepts`. */
 export interface PaymentRequirements {
-  scheme: typeof QORECHAIN_EXACT;
+  scheme: typeof QORECHAIN_EXACT | typeof QORECHAIN_L2;
   /** The Cosmos chain id, e.g. "qorechain-diana". */
   network: string;
   /** Wei (18 decimals), as a decimal string. */
@@ -70,6 +76,19 @@ export interface QoreExactExtra {
   versionKey?: Hex;
   manifestHash?: Hex;
   capabilityRegistry?: Address;
+  /** On a "qorechain-l2" offer: where to pay and which bonded sequencer's receipt is accepted. */
+  l2?: L2OfferExtra;
+}
+
+export interface L2OfferExtra {
+  /** The AgentRollup settlement contract. */
+  rollup: Address;
+  /** Base URL of the sequencer API (POST {sequencerUrl}/l2/pay). */
+  sequencerUrl: string;
+  /** keccak256 of the sequencer's ML-DSA-87 public key, bonded in AgentRollup. */
+  sequencerId: Hex;
+  /** Receipts older than this are refused. */
+  maxReceiptAgeSeconds: number;
 }
 
 /** The body of a 402 answer. */
@@ -163,7 +182,8 @@ export type X402Event =
   | { type: "window"; txHash: string; url: string }
   | { type: "paid"; txHash: Hex; url: string; amountWei: string; payTo: Address }
   | { type: "sent"; header: string; attempt: number }
-  | { type: "retry"; reason: string };
+  | { type: "retry"; reason: string }
+  | { type: "paid-l2"; txId: Hex; amountWei: string; payTo: Address; cumulativeWei: string; sequencedAt: number };
 
 export interface X402Payer {
   net: QoreNetwork;
@@ -179,6 +199,12 @@ export interface X402Payer {
    */
   verifyRequirement?: (req: PaymentRequirements) => void | Promise<void>;
   onEvent?: (e: X402Event) => void;
+  /**
+   * Pay over the QoreAgent L2 when the server offers "qorechain-l2" and this payer's L2
+   * balance covers the price ("auto", the default), whenever it is offered ("always"), or
+   * never.
+   */
+  l2?: { client: L2Client; prefer?: "auto" | "always" | "never" };
   /** Retries when the server has not seen enough confirmations yet. Default 5, 2 s apart. */
   retries?: number;
   retryDelayMs?: number;
@@ -189,6 +215,92 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** The first requirement this payer can meet, or undefined. */
 export function pickRequirement(required: PaymentRequired, net: QoreNetwork): PaymentRequirements | undefined {
   return required.accepts?.find((a) => a.scheme === QORECHAIN_EXACT && a.network === net.chainId && a.asset === "native" && isAddress(a.payTo, { strict: false }));
+}
+
+/** The "qorechain-l2" offer on this payer's network, if the server makes one. */
+export function pickL2Requirement(required: PaymentRequired, net: QoreNetwork): PaymentRequirements | undefined {
+  return required.accepts?.find(
+    (a) => a.scheme === QORECHAIN_L2 && a.network === net.chainId && a.asset === "native" && isAddress(a.payTo, { strict: false }) && Boolean(a.extra?.l2?.rollup),
+  );
+}
+
+/** The L2 offer to take: offered, allowed, and (in "auto") covered by the payer's L2 balance. */
+async function chooseL2(required: PaymentRequired, payer: X402Payer): Promise<PaymentRequirements | undefined> {
+  const l2 = payer.l2;
+  if (!l2 || l2.prefer === "never") return undefined;
+  const req = pickL2Requirement(required, payer.net);
+  if (!req) return undefined;
+  if (l2.prefer === "always") return req;
+  try {
+    const b = await l2.client.balance(getAddress(payer.account.evm));
+    return b.pending >= BigInt(req.maxAmountRequired) ? req : undefined;
+  } catch {
+    return undefined; // sequencer unreachable: fall back to paying on L1
+  }
+}
+
+/** What the payer signs for an L2 payment: the sequencer receipt's id instead of a tx hash. */
+export interface X402L2PaymentBody {
+  resource: string;
+  txId: Hex;
+  amount: string;
+  payTo: Address;
+  bodyHash: Hex;
+}
+
+/**
+ * Decoded X-PAYMENT header of a "qorechain-l2" payment. The receipt travels by reference
+ * (its id; the server fetches the signed receipt from the sequencer, as an L1 server looks
+ * a payment up by tx hash) unless `receipt` is inlined: with two ML-DSA-87 signatures an
+ * inlined header is about 21 KB, above common 16 KB header limits.
+ */
+export interface L2PaymentPayload {
+  x402Version: typeof X402_VERSION;
+  scheme: typeof QORECHAIN_L2;
+  network: string;
+  payload: { txId: Hex; receipt?: L2Receipt; envelope: Envelope<X402L2PaymentBody> };
+}
+
+/** Sign an L2 payment for one request and build its X-PAYMENT header. */
+export function signX402L2Payment(
+  signer: MessageSigner,
+  chainId: string,
+  req: Pick<PaymentRequirements, "resource" | "payTo" | "network">,
+  receipt: L2Receipt,
+  body: string,
+  ttlSeconds = 300,
+  o: { inlineReceipt?: boolean } = {},
+): { header: string; payload: L2PaymentPayload } {
+  const envelope = signEnvelope<X402L2PaymentBody>(signer, {
+    chainId,
+    to: X402_ENVELOPE_TO,
+    type: X402_ENVELOPE_TYPE,
+    taskId: req.resource,
+    body: { resource: req.resource, txId: receipt.txId, amount: receipt.amountWei, payTo: req.payTo, bodyHash: bodyHash(body) },
+    ttlSeconds,
+  });
+  const payload: L2PaymentPayload = {
+    x402Version: X402_VERSION,
+    scheme: QORECHAIN_L2,
+    network: req.network,
+    payload: { txId: receipt.txId, ...(o.inlineReceipt ? { receipt } : {}), envelope },
+  };
+  return { header: encodeX402Header(payload), payload };
+}
+
+async function payOverL2(url: string | URL, init: RequestInit, body: string, payer: X402Payer, req: PaymentRequirements, doFetch: typeof fetch): Promise<Response> {
+  payer.onEvent?.({ type: "required", requirement: req });
+  const amount = BigInt(req.maxAmountRequired);
+  if (amount <= 0n) throw new X402Error("the server asked for a non-positive amount");
+  if (amount > payer.maxAmountWei) throw new X402Error(`price ${amount} wei is above this payer's limit of ${payer.maxAmountWei} wei`);
+  await payer.verifyRequirement?.(req);
+  const receipt = await payer.l2!.client.pay(payer.account, getAddress(req.payTo), amount, `x402 ${req.resource}`);
+  payer.onEvent?.({ type: "paid-l2", txId: receipt.txId, amountWei: receipt.amountWei, payTo: req.payTo, cumulativeWei: receipt.cumulativeWei ?? "", sequencedAt: receipt.sequencedAt });
+  const { header } = signX402L2Payment(payer.account, payer.net.chainId, req, receipt, body);
+  payer.onEvent?.({ type: "sent", header, attempt: 1 });
+  const headers = new Headers(init.headers);
+  headers.set("x-payment", header);
+  return doFetch(url, { ...init, headers });
 }
 
 /**
@@ -209,6 +321,8 @@ export async function x402Fetch(url: string | URL, init: RequestInit = {}, payer
   } catch {
     return first;
   }
+  const l2Req = await chooseL2(required, payer);
+  if (l2Req) return payOverL2(url, init, body, payer, l2Req, doFetch);
   const req = pickRequirement(required, payer.net);
   if (!req) return first;
   payer.onEvent?.({ type: "required", requirement: req });

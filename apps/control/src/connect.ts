@@ -20,6 +20,7 @@ import {
   type GatewayCapability,
   type RunOutcome,
   type TaskRunner,
+  type GuardianToolSource,
 } from "@qorax/mcp";
 import { FsStore } from "@qorax/store";
 import { validateTask, type NewTaskInput } from "./app.ts";
@@ -41,6 +42,8 @@ export interface LocalConnectDeps {
   /** The console, for approval links. */
   consoleUrl: string;
   env?: NodeJS.ProcessEnv;
+  /** The Liquidity Guardian's MCP tools (packages/guardian guardianMcpSource). */
+  guardian?: GuardianToolSource;
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -163,6 +166,7 @@ export function localConnect(d: LocalConnectDeps): Connect {
       return { url: r.closeUrl };
     },
     deliverables: deliverableVerifier(d.net, env, localDeliverableImpl(d.net, d.escrow, env)),
+    ...(d.guardian ? { guardian: d.guardian } : {}),
   });
 }
 

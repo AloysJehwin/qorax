@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { CONTROL_URL, accessCode, short, type DeliveredToken } from "./api.ts";
+import { CONTROL_URL, accessCode, type DeliveredToken } from "./api.ts";
+import { Button, Hash, PqBadge, Seal, TxLink } from "./ui/index.ts";
 import { base64ToBlob, saveFile } from "./hostedTasks.ts";
 
 /**
@@ -80,38 +81,30 @@ function Token({ token: t, hosted }: { token: DeliveredToken; hosted: boolean })
   return (
     <li>
       <div className="row">
-        <strong>{t.name}</strong>
-        <span className="badge done">token #{t.tokenId}</span>
+        <span className="token-name">
+          <Seal size={22} />
+          <strong>{t.name}</strong>
+        </span>
+        <span className="pill accent">ERC-721 #{t.tokenId}</span>
       </div>
+      <PqBadge text="agent signature checked by pqcVerify" />
       <span className="muted">
-        content <code title={t.contentHash}>{short(t.contentHash, 8)}</code> · sealed <code title={t.sealedHash}>{short(t.sealedHash, 8)}</code>
+        content <Hash value={t.contentHash} chars={6} copy /> · sealed <Hash value={t.sealedHash} chars={6} />
       </span>
       <span className="muted">
         {t.uri.slice(0, 20)}… · {t.sealedBytes.toLocaleString()} sealed bytes {t.storage === "chain" ? "on chain" : "in the content store"}
       </span>
-      <span>
+      <span className="chain-facts">
         {/* The explorer has a page per ERC-721 contract, not per token: the collection, then the mint tx. */}
-        <a href={`${new URL(t.explorer).origin}/token/${t.registry}`} target="_blank" rel="noreferrer" title={`DeliverableRegistry ${t.registry}, token #${t.tokenId}`}>
-          token #{t.tokenId} on the explorer ↗
-        </a>
-        {" · "}
-        <a href={t.explorer} target="_blank" rel="noreferrer">
-          mint (anchor) tx ↗
-        </a>
-        {t.dataUrl && (
-          <>
-            {" · "}
-            <a href={t.dataUrl} target="_blank" rel="noreferrer">
-              sealed bytes tx ↗
-            </a>
-          </>
-        )}
+        <TxLink href={`${new URL(t.explorer).origin}/token/${t.registry}`} label={`collection · #${t.tokenId}`} />
+        <TxLink href={t.explorer} label="mint tx" />
+        {t.dataUrl && <TxLink href={t.dataUrl} label="sealed bytes tx" />}
       </span>
       {hosted ? (
         <span>
-          <button className="secondary small" onClick={open} disabled={busy}>
-            {busy ? "Verifying..." : "Verify and open"}
-          </button>
+          <Button size="sm" icon="proof" onClick={open} loading={busy}>
+            {busy ? "Verifying…" : "Verify and open"}
+          </Button>
         </span>
       ) : (
         <code>pnpm deliverable open {t.tokenId}</code>

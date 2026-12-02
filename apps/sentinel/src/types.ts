@@ -6,7 +6,7 @@
 export type Severity = "critical" | "high" | "medium" | "low" | "info";
 export const SEVERITIES: Severity[] = ["critical", "high", "medium", "low", "info"];
 
-export type Area = "receipts" | "registry" | "policy" | "authorizations" | "rollup" | "gateway" | "sentinel";
+export type Area = "receipts" | "registry" | "policy" | "authorizations" | "rollup" | "gateway" | "sentinel" | "guardian" | "l2";
 
 export interface Evidence {
   label: string;

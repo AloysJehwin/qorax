@@ -20,6 +20,7 @@
     "zod": "^4.1.12"
   },
   "devDependencies": {
+    "@qorechain/qoresign": "0.1.0",
     "@types/node": "^24.19.4",
     "tsx": "^4.23.15",
     "typescript": "^5.9.3"

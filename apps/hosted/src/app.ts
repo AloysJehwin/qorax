@@ -25,9 +25,12 @@ import { hostedConnectRoutes } from "./connect.ts";
 import type { HostedContext } from "./context.ts";
 import { deliverableRoutes } from "./deliverables.ts";
 import { hostedFactoryRoutes } from "./factory.ts";
+import { hostedGuardianRoutes } from "./guardian.ts";
 import { runHostedTask } from "./run-task.ts";
 import { isPublicX402Path, x402Routes } from "./x402.ts";
 import { marketOptionsFor, marketRoutes } from "../../control/src/market.ts";
+import * as core from "@qorax/core";
+import { PUBLIC_WALLET_POSTS, chainReads, l2FromCore, ownerExecutor, walletRoutes } from "../../control/src/wallet.ts";
 
 const sameCode = (given: string, expected: string) => {
   const a = Buffer.from(given);
@@ -60,6 +63,11 @@ export function createHostedApp(getContext: () => Promise<HostedContext>, opts: 
     if (c.req.path === "/api/mcp") return next();
     // Pay per call: the x402 payment, checked by the gateway, is the authorization.
     if (isPublicX402Path(c.req.path)) return next();
+    // Wallet routes that sign and spend nothing, and an MCP approval signed by the owner's own wallet
+    // (verified against the owner's ML-DSA-87 key on chain): the signature is the authorization.
+    if (PUBLIC_WALLET_POSTS.includes(c.req.path) || c.req.path === "/api/proposals/approve-signed") return next();
+    // QoreAgent L2: every payment and withdrawal carries its payer's ML-DSA-87 signature.
+    if (c.req.path.startsWith("/api/l2/") && c.req.path !== "/api/l2/flush") return next();
     if (!(c.req.header("content-type") ?? "").includes("application/json")) return c.json({ ok: false, reason: "send JSON" }, 415);
     const ctx = await getContext();
     if (ctx.accessCode && !sameCode(c.req.header("x-qorax-access") ?? "", ctx.accessCode)) {
@@ -188,6 +196,12 @@ export function createHostedApp(getContext: () => Promise<HostedContext>, opts: 
 
   deliverableRoutes(app, getContext);
   x402Routes(app, getContext);
+  // QoreAgent L2 sequencer (L2_SEQUENCER=on): /api/l2/*, a batch posted before each payment's answer when L2_POST_ON_REQUEST=1 (docs/l2.md).
+  app.all("/l2/*", async (c) => {
+    const l2 = (await getContext()).l2;
+    if (!l2) return c.json({ error: "the QoreAgent L2 sequencer is not enabled here (L2_SEQUENCER=on)" }, 404);
+    return (await l2.handler(c.req.raw)) ?? c.notFound();
+  });
   // Explore: GET /api/market, the registries read from the chain (public, read-only).
   app.route(
     "/",
@@ -200,7 +214,32 @@ export function createHostedApp(getContext: () => Promise<HostedContext>, opts: 
       };
     }),
   );
+  // The user's wallet (docs/wallet.md): reads, prepared transactions, the ledger; demo routes are server-signed.
+  const coreExports = core as unknown as Record<string, unknown>;
+  app.route(
+    "/",
+    walletRoutes(async () => {
+      const ctx = await getContext();
+      return {
+        net: ctx.net,
+        mode: "hosted" as const,
+        escrow: ctx.escrow,
+        provider: ctx.provider,
+        owner: { evm: ctx.owner.evm, cosmos: ctx.owner.cosmos },
+        agent: async () => ({ evm: ctx.agent.evm, cosmos: ctx.agent.cosmos }),
+        capabilities: async () => CAPABILITIES.map(({ id, priceUqor }) => ({ id, priceUqor })),
+        contracts: core.resolveWalletContracts(ctx.net, { escrow: ctx.escrow, coreExports }),
+        chain: chainReads(ctx.net),
+        l2: l2FromCore(ctx.net, coreExports),
+        execute: ownerExecutor(ctx.net, ctx.owner),
+        ownerAccount: ctx.owner,
+        publicKeyOf: core.chainKeyLookup(ctx.net),
+      };
+    }),
+  );
   // Agent Factory (Studio): stateless, proposals travel as sealed tokens.
   app.route("/factory", hostedFactoryRoutes(getContext));
+  // Liquidity Guardian (docs/guardian.md): reads, and a session streamed inside one request (access code).
+  app.route("/guardian", hostedGuardianRoutes(getContext));
   return app;
 }

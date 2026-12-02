@@ -4,6 +4,7 @@
  * Pure: no I/O, so every rule is unit-tested with made-up facts.
  */
 import { evmToQor } from "@qorechain/sdk";
+import { guardianChecks } from "./guardian.ts";
 import { versionKey } from "@qorax/core";
 import { Accounting, AccountingError } from "../../rollup/src/accounting.ts";
 import type { Facts } from "./collect.ts";
@@ -385,6 +386,9 @@ export function analyze(f: Facts, opts: { startedAt?: number } = {}): SentinelRe
       },
     };
   });
+
+  // ================================================================ Liquidity Guardian and the QoreAgent L2
+  if (f.guardian) guardianChecks(f.guardian, ex, add, check);
 
   // ================================================================ report
   const order = (s: Severity) => SEVERITIES.indexOf(s);

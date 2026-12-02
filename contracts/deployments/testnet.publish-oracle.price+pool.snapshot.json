@@ -1,0 +1,20 @@
+{
+  "network": "qorechain-diana",
+  "addresses": {
+    "agentRegistry": "0x2349cDDF203c7b63733Cd2f2D9AEfDab02aAa749",
+    "capabilityRegistry": "0xFE8C6E27c8152AD6a7a5896c4cd1C507A97063B1",
+    "policyManager": "0x67C8f01EbB6851aa4282ba5B06c5880D9A668dE8",
+    "receiptRegistry": "0x99D9dDf60185053e7Bdfc7Ddaf04F1cA94A152c2",
+    "deliverableRegistry": "0x79Fa108AF605bA093Dc5aa0Ad59F11a14206feB6"
+  },
+  "txs": {
+    "ownerWindow": "https://explore.qore.network/tx/F5BB4DF5CF9873E03572B51AF29A4FFCC2CB96431FF2512EE670B8699DB6A170",
+    "publish:oracle.price@1.0.0": "https://explore.qore.network/tx/0x98bf72dd92e9cebba73f6c31cf3a55ff8836115a40281d9fb5c94dfab818b7af",
+    "publish:pool.snapshot@1.0.0": "https://explore.qore.network/tx/0x22ca6beb0bf918cfe6c32a4a95d939821bd5b5c58fb2bb54abb520f659387a1c"
+  },
+  "agentIds": {
+    "owner": "1",
+    "gateway": "2",
+    "agent": "3"
+  }
+}

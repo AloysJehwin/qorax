@@ -15,7 +15,10 @@ const TOOLS = [
   "cancel_task",
   "get_task_result",
   "get_task_status",
+  "guardian_decisions",
+  "guardian_status",
   "inspect_capability",
+  "propose_mandate",
   "propose_task",
   "request_authorization",
   "run_task",
@@ -37,7 +40,7 @@ const text = (r: unknown) => ((r as CallToolResult).content[0] as { text: string
 const call = (c: Client, name: string, args: Record<string, unknown>) => c.callTool({ name, arguments: args });
 
 describe("MCP tools (in-memory transport)", () => {
-  it("lists the ten tools, the permission-card template and the prompt", async () => {
+  it("lists the thirteen tools, the permission-card template and the prompt", async () => {
     const c = await inMemoryClient();
     assert.deepEqual((await c.listTools()).tools.map((t) => t.name).sort(), TOOLS);
     const tools = (await c.listTools()).tools;
@@ -156,7 +159,7 @@ describe("Streamable HTTP (stateless)", () => {
 
     const client = new Client({ name: "ok", version: "1" });
     await client.connect(new StreamableHTTPClientTransport(url, { fetch: fetchImpl, requestInit: { headers: { authorization: "Bearer s3cret" } } }));
-    assert.equal((await client.listTools()).tools.length, 10);
+    assert.equal((await client.listTools()).tools.length, 13);
     const p = data(await call(client, "propose_task", { goal: proposeInput.goal, budget: { total_qor: "2" } }));
     assert.match(p.task_id, /^0x/);
   });

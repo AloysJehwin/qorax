@@ -42,7 +42,12 @@
     "rollup": "pnpm --filter @qorax/rollup start",
     "sentinel": "pnpm --silent --filter @qorax/sentinel start",
     "metrics": "pnpm --filter @qorax/sentinel metrics",
-    "attack": "pnpm --silent --filter @qorax/sentinel attack"
+    "attack": "pnpm --silent --filter @qorax/sentinel attack",
+    "defi": "tsx scripts/defi.ts",
+    "defi:deploy": "pnpm --filter @qorax/contracts exec hardhat build --build-profile production && tsx scripts/defi.ts deploy",
+    "defi:market": "tsx scripts/defi-market.ts",
+    "guardian": "pnpm --silent --filter @qorax/guardian start",
+    "defi:abi": "tsx scripts/gen-defi-abi.ts"
   },
   "dependencies": {
     "@qorax/core": "workspace:*",

@@ -13,6 +13,7 @@
   "dependencies": {
     "@hono/node-server": "^2.1.11",
     "@qorax/core": "workspace:*",
+    "@qorax/guardian": "workspace:*",
     "hono": "^4.13.23",
     "viem": "^2.58.8",
     "@qorax/mcp": "workspace:*",
@@ -20,6 +21,7 @@
     "@qorax/factory": "workspace:*"
   },
   "devDependencies": {
+    "@qorechain/qoresign": "0.1.0",
     "@types/node": "^24.19.4",
     "tsx": "^4.23.15",
     "typescript": "^5.9.3",

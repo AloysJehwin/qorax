@@ -73,6 +73,9 @@ importers:
       '@qorax/factory':
         specifier: workspace:*
         version: link:../../packages/factory
+      '@qorax/guardian':
+        specifier: workspace:*
+        version: link:../../packages/guardian
       '@qorax/mcp':
         specifier: workspace:*
         version: link:../mcp
@@ -86,6 +89,9 @@ importers:
         specifier: ^2.58.8
         version: 2.58.8(typescript@5.9.3)(zod@4.6.7)
     devDependencies:
+      '@qorechain/qoresign':
+        specifier: 0.1.0
+        version: 0.1.0
       '@qorechain/sdk':
         specifier: 0.14.0
         version: 0.14.0(viem@2.58.8(typescript@5.9.3)(zod@4.6.7))
@@ -147,6 +153,9 @@ importers:
       '@qorax/factory':
         specifier: workspace:*
         version: link:../../packages/factory
+      '@qorax/guardian':
+        specifier: workspace:*
+        version: link:../../packages/guardian
       '@qorax/mcp':
         specifier: workspace:*
         version: link:../mcp
@@ -200,6 +209,9 @@ importers:
         specifier: ^4.1.12
         version: 4.6.7
     devDependencies:
+      '@qorechain/qoresign':
+        specifier: 0.1.0
+        version: 0.1.0
       '@types/node':
         specifier: ^24.19.4
         version: 24.19.4
@@ -356,6 +368,9 @@ importers:
       '@qorechain/qoreseal':
         specifier: 0.1.0
         version: 0.1.0
+      '@qorechain/qoresign':
+        specifier: 0.1.0
+        version: 0.1.0
       '@qorechain/sdk':
         specifier: 0.14.0
         version: 0.14.0(viem@2.58.8(typescript@5.9.3)(zod@4.6.7))
@@ -394,6 +409,28 @@ importers:
       '@qorechain/sdk':
         specifier: 0.14.0
         version: 0.14.0(viem@2.58.8(typescript@5.9.3)(zod@4.6.7))
+      '@types/node':
+        specifier: ^24.19.4
+        version: 24.19.4
+      tsx:
+        specifier: ^4.23.15
+        version: 4.23.15
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
+
+  packages/guardian:
+    dependencies:
+      '@qorax/core':
+        specifier: workspace:*
+        version: link:../core
+      hono:
+        specifier: ^4.13.23
+        version: 4.13.23
+      viem:
+        specifier: ^2.58.8
+        version: 2.58.8(typescript@5.9.3)(zod@4.6.7)
+    devDependencies:
       '@types/node':
         specifier: ^24.19.4
         version: 24.19.4

@@ -5,6 +5,7 @@ import { streamSSE } from "hono/streaming";
 import { keccak256, type Address, type Hex } from "viem";
 import {
   NonceStore,
+  QORECHAIN_L2,
   X402_RECEIPT_DOMAIN,
   X402_VERSION,
   encodeX402Header,
@@ -16,12 +17,14 @@ import {
   verifyEnvelope,
   type Envelope,
   type MessageSigner,
+  type PaymentRequirements,
   type PaymentResponse,
   type UsageReceipt,
 } from "@qorax/core";
 import type { DataAnalyzeCapability } from "@qorax/sandbox";
 import type { CredentialBroker } from "@qorax/vault";
 import { DATA_ANALYZE_ID, runDataAnalyze } from "./analyze.ts";
+import { isDefiCapability, serveDefi, type DefiDeps } from "./defi.ts";
 import { AuditLog } from "./audit.ts";
 import { fmt } from "./budget.ts";
 import { PolicyGate, type PolicyReader } from "./policy.ts";
@@ -34,6 +37,7 @@ import type { CallModel, ModelRequest } from "./model.ts";
 import { ModelUnavailableError } from "./model.ts";
 import { sanitize, sanitizeModelMessage } from "./sanitize.ts";
 import { PaymentLedger, paymentRequirements, verifyX402Payment, x402TermsSource, type X402Config } from "./x402.ts";
+import { l2Requirement, paymentScheme, verifyX402L2Payment } from "./x402-l2.ts";
 
 /** What the owner allows one agent to do through the gateway for one task. */
 export interface GrantBody {
@@ -106,6 +110,8 @@ export interface GatewayDeps {
   dataAnalyze?: DataAnalyzeCapability;
   /** Injected in tests: DNS and transport under the egress guard. */
   egress?: EgressOptions;
+  /** oracle.price and pool.snapshot (defi.ts): network, addresses, clients. Defaults from the environment. */
+  defi?: Omit<DefiDeps, "signer" | "evmChainId" | "egress">;
   now?: () => number;
   audit?: AuditLog;
 }
@@ -164,6 +170,15 @@ export function createGateway(deps: GatewayDeps) {
         return { ok: false, status: r.status, reason: r.reason, blocked: r.status === 503 };
       }
       return { ok: true, result: sanitize(r.result, [], (t) => credentials.scrub(t)).value };
+    }
+    if (isDefiCapability(cap.id)) {
+      // Public prices and chain reads, signed with the gateway's ML-DSA-87 key; no provider credential.
+      const r = await serveDefi(cap.id, input, { ...deps.defi, signer: deps.signer, evmChainId: deps.evmChainId, egress: deps.egress });
+      if (!r.ok) {
+        audit.record({ kind: r.status === 503 ? "blocked" : "error", taskId: who.taskId, actor: who.actor, message: `${cap.id}: ${r.reason}`, data: { capability: cap.id } });
+        return { ok: false, status: r.status, reason: r.reason, blocked: r.status === 503 };
+      }
+      return { ok: true, result: r.result };
     }
     try {
       raw = isModel
@@ -427,7 +442,16 @@ export function createGateway(deps: GatewayDeps) {
       return c.json({ ok: false, reason: t.reason }, t.status);
     }
     const requirements = paymentRequirements(cap, t.terms, { ...x, evmChainId: deps.evmChainId }, t.registry);
-    const paymentRequired = (error: string) => c.json({ x402Version: X402_VERSION, accepts: [requirements], error }, 402);
+    // The same terms on the QoreAgent L2, when a bonded sequencer answers (x402-l2.ts).
+    let l2Offer: PaymentRequirements | undefined;
+    if (x.l2) {
+      try {
+        l2Offer = l2Requirement(requirements, x.l2, (await x.l2.sequencer()).id);
+      } catch {
+        l2Offer = undefined; // no sequencer reachable: offer L1 only
+      }
+    }
+    const paymentRequired = (error: string) => c.json({ x402Version: X402_VERSION, accepts: l2Offer ? [requirements, l2Offer] : [requirements], error }, 402);
 
     const bodyText = await c.req.text();
     let input: Record<string, unknown>;
@@ -442,15 +466,19 @@ export function createGateway(deps: GatewayDeps) {
     const header = c.req.header("x-payment");
     if (!header) return paymentRequired("X-PAYMENT header is required");
 
-    const verdict = await verifyX402Payment(header, requirements, bodyText, {
-      chainId: deps.chainId,
-      publicKeyOf: chainKey,
-      nonces,
-      ledger,
-      chain: x.chain,
-      now: now(),
-      ...(x.isReceiptAnchored ? { isReceiptAnchored: x.isReceiptAnchored } : {}),
-    });
+    const overL2 = paymentScheme(header) === QORECHAIN_L2;
+    const verdict =
+      overL2 && x.l2 && l2Offer
+        ? await verifyX402L2Payment(header, l2Offer, bodyText, { chainId: deps.chainId, publicKeyOf: chainKey, nonces, ledger, now: now(), l2: x.l2 })
+        : await verifyX402Payment(header, requirements, bodyText, {
+            chainId: deps.chainId,
+            publicKeyOf: chainKey,
+            nonces,
+            ledger,
+            chain: x.chain,
+            now: now(),
+            ...(x.isReceiptAnchored ? { isReceiptAnchored: x.isReceiptAnchored } : {}),
+          });
     if (!verdict.ok) {
       audit.record({ kind: "blocked", actor: "x402", message: `x402 payment refused for ${cap.id}: ${verdict.reason}`, data: { capability: cap.id } });
       return paymentRequired(verdict.reason);
@@ -459,8 +487,8 @@ export function createGateway(deps: GatewayDeps) {
     audit.record({
       kind: "payment",
       actor: p.signer,
-      message: `x402: ${p.amountWei} wei from ${p.payer} verified on chain for ${cap.id}`,
-      data: { capability: cap.id, txHash: p.txHash, payer: p.payer, amountWei: p.amountWei.toString() },
+      message: overL2 ? `x402: ${p.amountWei} wei from ${p.payer} paid on the QoreAgent L2 (sequencer receipt verified) for ${cap.id}` : `x402: ${p.amountWei} wei from ${p.payer} verified on chain for ${cap.id}`,
+      data: { capability: cap.id, txHash: p.txHash, payer: p.payer, amountWei: p.amountWei.toString(), rail: overL2 ? "l2" : "l1" },
     });
 
     const served = await serve(cap, input, { taskId: p.txHash, actor: p.signer });
