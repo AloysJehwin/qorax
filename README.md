@@ -8,6 +8,7 @@ Built for QoreChain *Build Before Q-Day*, category **Post-Quantum AI Agents**.
 
 **Live console:** [qorax-navy.vercel.app](https://qorax-navy.vercel.app). Viewing is open; actions that spend the demo wallet's test funds need the access code given in the submission.
 
+
 ![Guardian overview](docs/ui/guardian-1440.jpg)
 
 ## How it works
