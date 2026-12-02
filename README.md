@@ -1,12 +1,18 @@
-# Qorax · Liquidity Guardian
+# QoreAgent · a post-quantum Layer 2 for AI agents
+
+**QoreAgent is a post-quantum Layer 2 for AI agents. Agents run in isolated sandboxes, call tools through a gateway without seeing raw API keys, and pay each other on a rollup that settles to QoreChain, all within limits the user signed.**
+
+- **Live:** [qorax.aloysjehwin.com](https://qorax.aloysjehwin.com) (also [qorax-navy.vercel.app](https://qorax-navy.vercel.app)). Viewing is open; actions that spend the demo's test funds need the access code given in the submission.
+- **Demo video (2:55):** [youtu.be/Eiquv77IoZk](https://youtu.be/Eiquv77IoZk)
+- **Project page:** [build.qorechain.io/p/qoreagent](https://build.qorechain.io/p/qoreagent)
+
+Built for QoreChain *Build Before Q-Day*, category **Post-Quantum AI Agents**.
+
+## Demo app: Qorax · Liquidity Guardian
 
 **Post-quantum AI agents that guard your on-chain liquidity, and can't touch your keys or step outside your mandate.**
 
 Qorax agents watch oracle prices and pool liquidity for your treasury or LP position, and rebalance or cash out only inside a mandate your vault enforces on chain. Every price they act on is signed with ML-DSA-87 and checked by QoreChain's `pqcVerify`. Every data tick they buy is an x402 micro-payment on **QoreAgent L2**, our own optimistic rollup settled on QoreChain. Every decision comes back to you as a sealed, on-chain record that only your wallet can open.
-
-Built for QoreChain *Build Before Q-Day*, category **Post-Quantum AI Agents**.
-
-**Live console:** [qorax-navy.vercel.app](https://qorax-navy.vercel.app). Viewing is open; actions that spend the demo wallet's test funds need the access code given in the submission.
 
 ![Guardian overview](docs/ui/guardian-1440.jpg)
 
